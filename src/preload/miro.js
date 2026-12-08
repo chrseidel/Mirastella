@@ -7,21 +7,45 @@ const testid = (name) => `[data-testid="${name}"]`;
 const INPUT_SELECTOR = testid('rtb-password-access-input__input');
 const SUBMIT_SELECTOR = testid('rtb-password-access-input__set-btn'); // a div, not a button
 const STATUS_SELECTOR = testid('rtb-password-access-input__status'); // a wrong password; the prompt stays
+const SPINNER_SELECTOR = testid('rtb-password-access-input__spinner'); // checking, in place of the submit control
 const READY_SELECTOR = `${testid('canvas-controls-wrapper')}, ${testid('board-title')}`; // absent on the prompt
 
 function watch() {
   const report = (kind, value) => ipcRenderer.send('miro:prompt', kind, value);
-  const present = { input: false, status: false, ready: false };
+  const find = (selector) => document.querySelector(selector);
+  let page = window.location.pathname; // Miro may move to another board without a new page
+  let prompted = false; // a prompt was reported, and the board has not opened since
+  let check = null; // after a submit until its result is known: { spinner: seen yet }
+  let open = false;
+  let filling = false; // our own submit of a saved password, which is no one's typing
 
-  // Reports what has appeared since the last look.
+  // Reports what has changed since the last look. A re-created input is the same prompt, and a
+  // status counts as a rejection only once a submitted password has been checked.
   function look() {
-    const input = Boolean(document.querySelector(INPUT_SELECTOR));
-    const status = input && Boolean(document.querySelector(STATUS_SELECTOR));
-    const ready = Boolean(document.querySelector(READY_SELECTOR));
-    if (input && !present.input) report('shown');
-    if (status && !present.status) report('shown'); // counts as a second prompt
-    if (ready && !present.ready) report('ready');
-    Object.assign(present, { input, status, ready });
+    if (window.location.pathname !== page) {
+      page = window.location.pathname;
+      prompted = false;
+      check = null;
+    }
+    const input = Boolean(find(INPUT_SELECTOR));
+    const spinner = Boolean(find(SPINNER_SELECTOR));
+    if (input && !prompted) {
+      prompted = true;
+      report('shown');
+    }
+    if (check && spinner) check.spinner = true;
+    if (check?.spinner && !spinner && input) {
+      if (find(STATUS_SELECTOR)) report('shown'); // a wrong password counts as a second prompt
+      check = null;
+    }
+    // The prompt must be gone: Miro may draw parts of the board behind it.
+    const opened = Boolean(find(READY_SELECTOR)) && !input && !spinner;
+    if (opened && !open) {
+      prompted = false;
+      check = null;
+      report('ready');
+    }
+    open = opened;
   }
 
   new MutationObserver(() => {
@@ -32,11 +56,20 @@ function watch() {
     }
   }).observe(document, { childList: true, subtree: true });
 
-  // Only the person's own typing counts, not our fill.
-  document.addEventListener('input', (event) => {
-    if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.matches(INPUT_SELECTOR)) {
-      report('typed', event.target.value);
-    }
+  // A submit starts a check. What was submitted is reported as it stands now, so that an edit
+  // while checking changes nothing.
+  function submitted() {
+    const input = find(INPUT_SELECTOR);
+    if (!input) return;
+    check = { spinner: false };
+    if (!filling) report('typed', input.value);
+  }
+  document.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest(SUBMIT_SELECTOR)) submitted();
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    const { target } = event;
+    if (event.key === 'Enter' && target instanceof HTMLInputElement && target.matches(INPUT_SELECTOR)) submitted();
   }, true);
 
   // React keeps its own copy of the value: the native setter and an input event make it see the change.
@@ -46,7 +79,14 @@ function watch() {
       if (!input || typeof password !== 'string') return;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, password);
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      setTimeout(() => document.querySelector(SUBMIT_SELECTOR)?.click(), 0);
+      setTimeout(() => {
+        filling = true;
+        try {
+          find(SUBMIT_SELECTOR)?.click();
+        } finally {
+          filling = false;
+        }
+      }, 0);
     } catch {
       // The user types it.
     }

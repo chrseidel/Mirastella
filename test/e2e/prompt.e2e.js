@@ -39,7 +39,9 @@ exports.tests = (temp) => {
     await waitFor(() => has(contents, SUBMIT), 'the prompt');
     await inPage(contents, `{ const input = document.querySelector('${INPUT}'); input.focus(); input.select(); } null`);
     await contents.insertText(text);
+    // A hidden page gets no key or mouse events, so the click is the page's own.
     await inPage(contents, `document.querySelector('${SUBMIT}').click(); null`);
+    await waitFor(async () => !(await has(contents, SUBMIT)), 'the check to start');
   }
 
   async function show(id) {
@@ -61,12 +63,17 @@ exports.tests = (temp) => {
   return [
     ['a saved password is filled and submitted once', async () => {
       const state = createLibrary();
-      for (const id of ['lockedA=', 'lockedB=', 'lockedC=', 'lockedD=', 'lockedE=', 'framed=', 'b=']) {
+      const ids = ['lockedA=', 'lockedB=', 'lockedC=', 'lockedD=', 'lockedE=', 'framed=', 'b=',
+        'lockedstatus=', 'lockedremount=', 'lockedearly=', 'lockedslow='];
+      for (const id of ids) {
         recordBoard(state, { id, title: id });
       }
       state.boards['lockedA='].secret = seal(RIGHT);
       state.boards['lockedB='].secret = seal('wrong');
       state.boards['framed='].secret = seal(RIGHT);
+      state.boards['lockedstatus='].secret = seal(RIGHT);
+      state.boards['lockedremount='].secret = seal(RIGHT);
+      state.boards['lockedearly='].secret = seal('wrong');
       state.lastBoardId = 'lockedA=';
       store.save(path.join(dir, 'library.json'), state);
 
@@ -159,6 +166,46 @@ exports.tests = (temp) => {
       assert.equal(await offered(), false);
       assert.equal(await call('answerOffer', 'lockedE=', true), false);
       assert.equal(board('lockedE=').secret, null);
+    }],
+
+    ['a status shown with the prompt before any submit is no rejection', async () => {
+      const contents = await show('lockedstatus=');
+      await opened(contents);
+      await pause(300);
+      assert.deepEqual(await submitted(contents), [RIGHT]);
+      assert.equal(await status(), '');
+      assert.equal(await offered(), false);
+    }],
+
+    ['an input re-created while checking is no rejection', async () => {
+      const contents = await show('lockedremount=');
+      await opened(contents);
+      await pause(300);
+      assert.deepEqual(await submitted(contents), [RIGHT]);
+      assert.equal(await status(), '');
+      assert.equal(await offered(), false);
+    }],
+
+    ['a board title shown while the prompt is still there is no opened board', async () => {
+      const contents = await show('lockedearly=');
+      await waitFor(() => has(contents, STATUS), 'the wrong-password message');
+      await showsStatus('Saved password was rejected');
+      await pause(400);
+      assert.deepEqual(await submitted(contents), ['wrong']);
+      assert.equal(await offered(), false);
+    }],
+
+    ['the offer holds the password as submitted, not as edited while checking', async () => {
+      await keeper.openLink(link('lockedslow='));
+      const contents = shown();
+      await typeAndSubmit(contents, RIGHT);
+      await waitFor(() => has(contents, testid('rtb-password-access-input__spinner')), 'the check');
+      await contents.insertText(' and more');
+      await opened(contents);
+      await waitFor(offered, 'the save offer');
+      await ui('document.querySelector("#save-offer-save").click()');
+      await showsStatus('Password saved');
+      assert.equal(unseal(board('lockedslow=').secret), RIGHT);
     }],
 
     ['a prompt in a frame of another origin triggers nothing', async () => {

@@ -8,10 +8,14 @@
     <!-- Stand-in for a password-protected Miro board, after what was recorded on a real one:
          the prompt appears a few moments after load over a skeleton; the submit control is a div;
          while checking, a spinner replaces it; a wrong password shows a status and the prompt
-         stays; once open, the prompt is gone and the board's controls and title are there. -->
+         stays; once open, the prompt is gone and the board's controls and title are there.
+         Variants, by a word in the board id, for what Miro might also do:
+         `status` shows a status with the prompt before any submit; `remount` re-creates the input
+         while checking; `early` shows the board title while checking; `slow` checks for longer. -->
     <div data-testid="board-ui-skeleton">Loading…</div>
     <script>
       const PASSWORD = 'open sesame';
+      const has = (word) => window.location.pathname.includes(word);
       window.submitted = []; // what was submitted, for the tests
 
       const element = (tag, testid, text = '') => {
@@ -38,7 +42,19 @@
           if (event.key === 'Enter') submit();
         });
         prompt.append(input, submitControl());
+        if (has('status')) prompt.append(element('p', 'rtb-password-access-input__status', 'This board is protected'));
         document.body.append(prompt);
+      }
+
+      // Gone for a moment, then a new one in its place. The microtask runs after mutation
+      // observers have seen the gap; a timer would be throttled in a hidden page.
+      function remountInput() {
+        const input = byTestid('rtb-password-access-input__input');
+        const copy = input.cloneNode();
+        copy.value = input.value;
+        const prompt = input.parentNode;
+        input.remove();
+        Promise.resolve().then(() => prompt.prepend(copy));
       }
 
       function submit() {
@@ -48,7 +64,9 @@
         window.submitted.push(value);
         byTestid('rtb-password-access-input__status')?.remove();
         button.replaceWith(element('div', 'rtb-password-access-input__spinner'));
-        setTimeout(() => (value === PASSWORD ? open() : refuse()), 150);
+        if (has('remount')) setTimeout(remountInput, 50);
+        if (has('early')) document.body.append(element('h1', 'board-title', 'Locked Board'));
+        setTimeout(() => (value === PASSWORD ? open() : refuse()), has('slow') ? 600 : 150);
       }
 
       function refuse() {
@@ -58,6 +76,7 @@
       }
 
       function open() {
+        byTestid('board-title')?.remove();
         document.querySelector('#prompt').remove();
         byTestid('board-ui-skeleton').remove();
         document.body.append(element('div', 'canvas-controls-wrapper'), element('h1', 'board-title', 'Locked Board'));
