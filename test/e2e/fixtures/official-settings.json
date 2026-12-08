@@ -1,0 +1,14 @@
+{
+  "SAVED_TAB_TITLES": {
+    "shared=": "Invented retro",
+    "plain=": "Invented roadmap",
+    "foreign=": "Invented sketch",
+    "__proto__": "Invented trap"
+  },
+  "SAVED_TABS_KEY": {
+    "shared=": "https://miro.com/app/board/shared=/?share_link_id=424242",
+    "plain=": "https://miro.com/app/board/plain=/",
+    "foreign=": "https://evil.example/app/board/foreign=/?share_link_id=666",
+    "__proto__": "https://miro.com/app/board/__proto__/?share_link_id=667"
+  }
+}

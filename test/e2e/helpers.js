@@ -24,15 +24,18 @@ let partitions = 0;
 
 // Resolves once the first page has loaded. Electron's `loadURL` may otherwise resolve on that
 // page's `did-finish-load`, so an `openLink` called too early would look finished before it is.
-async function startApp(userDataDir) {
+// `answer` is what the confirmation gets; without `officialSettings` nothing is offered for import.
+async function startApp(userDataDir, { officialSettings, answer = false, encryption = true } = {}) {
   const safeStorage = fakeSafeStorage();
+  safeStorage.available = encryption;
   // Stand-ins for the native confirmation and context menu, which would show on screen.
-  const native = { answer: false, asked: [], menu: null };
+  const native = { answer, asked: [], menu: null };
   const keeper = createApp({
     userDataDir,
     partition: `e2e-${++partitions}`, // no `persist:` prefix, so it lives in memory
     show: false,
     safeStorage,
+    officialSettings,
     confirm: async (question) => {
       native.asked.push(question);
       return native.answer;

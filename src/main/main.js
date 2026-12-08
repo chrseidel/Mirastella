@@ -1,13 +1,15 @@
 // The window, the menu and the lifecycle. `createApp` is also what the e2e tests start.
 // Share links are secrets: nothing here logs a URL or puts one in an error.
+const fs = require('node:fs');
 const path = require('node:path');
 const {
   app, BrowserWindow, Menu, clipboard, dialog, safeStorage: systemSafeStorage, shell,
 } = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
-const { recordBoard, revealBoard } = require('../core/library');
+const { recordBoard, revealBoard, addFolder } = require('../core/library');
 const store = require('../core/store');
 const { createVault } = require('../core/vault');
+const { readOfficial } = require('../core/importer');
 const { createMiroView } = require('./miro-view');
 const { registerIpc } = require('./ipc');
 
@@ -16,12 +18,27 @@ const SIDEBAR_WIDTH = 280;
 const HEADER_HEIGHT = 36;
 const FOOTER_HEIGHT = 48;
 
-// Return is Cancel, so that a stray key press destroys nothing.
-async function askUser(win, { message, detail, action }) {
+// Unless the action is harmless, Return is Cancel, so that a stray key press destroys nothing.
+async function askUser(win, { message, detail, action, harmless = false }) {
   const { response } = await dialog.showMessageBox(win, {
-    type: 'warning', message, detail, buttons: [action, 'Cancel'], defaultId: 1, cancelId: 1,
+    type: harmless ? 'question' : 'warning',
+    message,
+    detail,
+    buttons: [action, 'Cancel'],
+    defaultId: harmless ? 0 : 1,
+    cancelId: 1,
   });
   return response === 0;
+}
+
+// The official app's file is only ever read. Without a usable one there is nothing to import.
+function readSettings(file) {
+  if (!file) return [];
+  try {
+    return readOfficial(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return [];
+  }
 }
 
 const showContextMenu = (template, win) => Menu.buildFromTemplate(template).popup({ window: win });
@@ -29,7 +46,7 @@ const showContextMenu = (template, win) => Menu.buildFromTemplate(template).popu
 // Call once Electron is ready. The e2e tests replace `confirm` and `popupMenu`, which are native.
 function createApp({
   userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage,
-  confirm, popupMenu = showContextMenu,
+  confirm, popupMenu = showContextMenu, officialSettings,
 }) {
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file);
@@ -147,6 +164,37 @@ function createApp({
     await load(HOME);
   }
 
+  const ask = confirm ?? ((question) => askUser(win, question));
+
+  // Offers the official app's saved boards, once. Boards already known are left alone.
+  async function offerImport() {
+    if (state.importOffered) return;
+    const entries = readSettings(officialSettings);
+    if (entries.length === 0) return;
+    const unknown = () => entries.filter(({ id }) => !Object.hasOwn(state.boards, id));
+    const count = unknown().length;
+    const yes = count > 0 && await ask({
+      message: `Import ${count} ${count === 1 ? 'board' : 'boards'} from the Miro app?`,
+      detail: 'They are added to a folder named “Imported”. The Miro app is not changed.',
+      action: 'Import',
+      harmless: true,
+    });
+    // Only share links are worth keeping; without encryption they are not kept.
+    const links = new Map();
+    for (const { id, url } of yes ? unknown() : []) {
+      const shareLink = parseBoardUrl(url)?.shareLink;
+      if (shareLink) links.set(id, await vault.seal(shareLink));
+    }
+    // Asked again: a board may have been opened in the meantime.
+    const added = yes ? unknown() : [];
+    if (added.length > 0) {
+      const folderId = addFolder(state, 'Imported');
+      for (const { id, title } of added) recordBoard(state, { id, title, link: links.get(id), folderId });
+    }
+    state.importOffered = true;
+    commit();
+  }
+
   const ipc = registerIpc({
     win,
     getState: () => state,
@@ -156,7 +204,7 @@ function createApp({
     overlay: (on) => view.setVisible(!on),
     commit,
     vault,
-    confirm: confirm ?? ((question) => askUser(win, question)),
+    confirm: ask,
     popupMenu: (template) => popupMenu(template, win),
     isShown: (boardId) => parseBoardUrl(view.webContents.getURL())?.boardId === boardId,
   });
@@ -190,7 +238,10 @@ function createApp({
   if (Object.hasOwn(state.boards, state.lastBoardId)) openBoard(state.lastBoardId);
   else home();
 
-  return { win, view, getState: () => structuredClone(state), openBoard, openLink };
+  // The error could quote a link, so it is dropped.
+  const imported = offerImport().catch(() => console.error('Boardkeeper: could not import boards'));
+
+  return { win, view, getState: () => structuredClone(state), openBoard, openLink, imported };
 }
 
 function start() {
@@ -198,7 +249,11 @@ function start() {
   if (!app.requestSingleInstanceLock()) return app.quit();
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
-    const { win } = createApp({ userDataDir: app.getPath('userData'), partition: 'persist:boardkeeper' });
+    const { win } = createApp({
+      userDataDir: app.getPath('userData'),
+      partition: 'persist:boardkeeper',
+      officialSettings: path.join(app.getPath('appData'), 'RealtimeBoard', 'settings.json'),
+    });
     app.on('second-instance', () => {
       if (win.isMinimized()) win.restore();
       win.focus();
