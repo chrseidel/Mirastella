@@ -8,6 +8,15 @@
   </head>
   <body>
     <aside>
+      <!-- The traffic lights lie over the left end of this row. -->
+      <div class="titlebar">
+        <!-- Moves into the top bar while the sidebar is collapsed. -->
+        <span id="nav">
+          <button id="back" type="button" title="Back (⌘[)" aria-label="Back" disabled>‹</button>
+          <button id="forward" type="button" title="Forward (⌘])" aria-label="Forward" disabled>›</button>
+          <button id="toggle-sidebar" type="button" title="Toggle Sidebar (⇧⌘B)" aria-label="Toggle Sidebar">◧</button>
+        </span>
+      </div>
       <div class="toolbar">
         <input id="search" type="search" placeholder="Search…" aria-label="Search boards" spellcheck="false">
         <button id="new-folder" type="button" title="New Folder" aria-label="New Folder">+</button>
@@ -16,7 +25,6 @@
       <div id="resizer"></div>
     </aside>
     <header>
-      <button id="toggle-sidebar" type="button" title="Toggle Sidebar (⇧⌘B)" aria-label="Toggle Sidebar">◧</button>
       <span id="breadcrumb"></span>
       <span id="status" role="status"></span>
       <span id="save-offer" hidden>

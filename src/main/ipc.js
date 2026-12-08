@@ -176,12 +176,14 @@ function promptListener({ isView, onPrompt }) {
   };
 }
 
-function registerIpc({ openBoard, openLink, overlay, setSidebar, answerOffer, isView, onPrompt, ...context }) {
+function registerIpc({
+  openBoard, openLink, back, forward, overlay, setSidebar, answerOffer, isView, onPrompt, ...context
+}) {
   const { win, getState, home } = context;
   const uiState = () => toUiState(getState());
   const secrets = secretActions(context);
   const handlers = {
-    getState: uiState, openBoard, openLink, home, overlay, setSidebar, answerOffer,
+    getState: uiState, openBoard, openLink, home, back, forward, overlay, setSidebar, answerOffer,
     ...libraryActions(context), ...secrets,
   };
 

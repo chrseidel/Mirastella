@@ -2,6 +2,11 @@
 const sidebar = document.querySelector('aside');
 const resizer = document.querySelector('#resizer');
 const crumbs = document.querySelector('#breadcrumb');
+const topBar = document.querySelector('header');
+const titleRow = document.querySelector('aside .titlebar');
+const nav = document.querySelector('#nav'); // the arrows and the sidebar toggle
+const backButton = document.querySelector('#back');
+const forwardButton = document.querySelector('#forward');
 const tree = document.querySelector('#tree');
 const search = document.querySelector('#search');
 const copyInvite = document.querySelector('#copy-invite');
@@ -155,6 +160,8 @@ const setSidebarWidth = (width) => document.body.style.setProperty('--sidebar-wi
 
 function applySidebar() {
   document.body.classList.toggle('collapsed', state.sidebarCollapsed);
+  const row = state.sidebarCollapsed ? topBar : titleRow;
+  if (nav.parentElement !== row) row.prepend(nav);
   if (state.sidebarCollapsed) endDrag();
   if (!drag) setSidebarWidth(state.sidebarWidth);
 }
@@ -188,6 +195,8 @@ resizer.addEventListener('pointermove', (event) => {
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) resizer.addEventListener(name, endDrag);
 window.addEventListener('blur', endDrag);
 
+backButton.addEventListener('click', () => window.keeper.back());
+forwardButton.addEventListener('click', () => window.keeper.forward());
 document.querySelector('#toggle-sidebar').addEventListener('click', () => {
   window.keeper.setSidebar({ collapsed: !state?.sidebarCollapsed });
 });
@@ -293,7 +302,8 @@ document.querySelector('#save-offer-save').addEventListener('click', () => answe
 document.querySelector('#save-offer-dismiss').addEventListener('click', () => answerOffer(false));
 
 // `prompt` is the shown board's password prompt: `{offer, message}`.
-window.keeper.onState((newState, boardId, prompt) => {
+// `frame` is what surrounds the boards: `{canBack, canForward, fullScreen}`.
+window.keeper.onState((newState, boardId, prompt, frame) => {
   if (boardId !== activeBoardId) showStatus('');
   state = newState;
   activeBoardId = boardId;
@@ -301,7 +311,9 @@ window.keeper.onState((newState, boardId, prompt) => {
   saveOffer.hidden = !offerBoardId;
   if (prompt?.message) showStatus(prompt.message);
   crumbs.textContent = breadcrumb(boardId);
-  crumbs.title = crumbs.textContent;
+  backButton.disabled = !frame.canBack;
+  forwardButton.disabled = !frame.canForward;
+  document.body.classList.toggle('full-screen', frame.fullScreen);
   applySidebar();
   updateActions();
   render();

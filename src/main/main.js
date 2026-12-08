@@ -11,6 +11,7 @@ const store = require('../core/store');
 const { createVault } = require('../core/vault');
 const { readOfficial } = require('../core/importer');
 const { createPromptFlow } = require('../core/prompt-flow');
+const { createHistory } = require('../core/history');
 const { miroSession, createMiroView } = require('./miro-view');
 const { createViewPool } = require('./view-pool');
 const { registerIpc } = require('./ipc');
@@ -18,7 +19,10 @@ const { registerIpc } = require('./ipc');
 const HOME = 'https://miro.com/app/';
 const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
 const MAX_LOADED = 5;
-const HEADER_HEIGHT = 36; // matches the top bar in src/ui/style.css
+const HEADER_HEIGHT = 36; // matches the top row in src/ui/style.css, which stands in for the title bar
+const LIGHT_SIZE = 14; // the height of a traffic light button
+// The style sheet keeps the top row clear to the right of these.
+const TRAFFIC_LIGHTS = { x: 12, y: (HEADER_HEIGHT - LIGHT_SIZE) / 2 };
 const REJECTED = 'Saved password was rejected';
 const SAVED = 'Password saved';
 const NOT_SAVED = 'Encryption unavailable, password not saved';
@@ -61,14 +65,18 @@ function createApp({
   let request = 0; // counts requests to show something, so that a slow one cannot override a later one
   let pasted = null; // the link last asked for, in case a redirect drops its share_link_id
   let sealing = Promise.resolve();
+  let fullScreen = false; // then there are no traffic lights
+  const history = createHistory();
 
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 760, // leaves room for the top bar beside the widest sidebar
+    minWidth: 860, // leaves room for the top bar's buttons beside the widest sidebar
     minHeight: 400,
     show,
     title: 'Boardkeeper',
+    titleBarStyle: 'hidden',
+    trafficLightPosition: TRAFFIC_LIGHTS,
     webPreferences: {
       preload: path.join(__dirname, '../preload/ui.js'),
       sandbox: true,
@@ -152,7 +160,16 @@ function createApp({
   }
 
   function notify() {
-    if (!win.isDestroyed()) win.webContents.send('state', ipc.uiState(), activeBoardId, promptUi());
+    if (win.isDestroyed()) return;
+    const frame = { canBack: history.canBack(), canForward: history.canForward(), fullScreen };
+    win.webContents.send('state', ipc.uiState(), activeBoardId, promptUi(), frame);
+  }
+
+  for (const [name, on] of [['enter-full-screen', true], ['leave-full-screen', false]]) {
+    win.on(name, () => {
+      fullScreen = on;
+      notify();
+    });
   }
 
   function commit() {
@@ -175,8 +192,14 @@ function createApp({
   function pageChanged(view, url, title) {
     const parsed = parseBoardUrl(url);
     promptNavigated(view, parsed?.boardId ?? null);
-    const kept = pool.rekey(view, parsed?.boardId ?? HOME_KEY);
-    if (view === pool.shown) return track(url, title);
+    const key = parsed?.boardId ?? HOME_KEY;
+    const moved = pool.keyOf(view) !== key;
+    const kept = pool.rekey(view, key);
+    if (view === pool.shown) {
+      // The shown page went elsewhere by itself. A new title alone is no visit.
+      if (kept && moved) history.visit(parsed?.boardId ?? null);
+      return track(url, title);
+    }
     if (!kept || !parsed) return;
     const { boardId, shareLink } = parsed;
     // A title alone never adds a board: the page of a removed one may still be closing.
@@ -296,7 +319,9 @@ function createApp({
   // Shows the view of `key`, made if need be. Returns `{view, created}`; a new view is still empty.
   function showKey(key) {
     const shown = pool.show(key);
-    if (!shown.created) activate(shown.view);
+    history.visit(key === HOME_KEY ? null : key);
+    if (shown.created) notify();
+    else activate(shown.view);
     return shown;
   }
 
@@ -339,13 +364,28 @@ function createApp({
     if (created) await load(view, HOME);
   }
 
+  // `direction` is 'back' or 'forward'. A board that never got into the library is skipped.
+  function step(direction) {
+    let boardId = history[direction]();
+    while (boardId !== null && !Object.hasOwn(state.boards, boardId)) {
+      history.remove(boardId);
+      boardId = history[direction]();
+    }
+    notify();
+    if (boardId !== null) return openBoard(boardId);
+  }
+  const back = () => step('back');
+  const forward = () => step('forward');
+
   // A removed board's page would add it again. Its view goes; the shown one makes way for home first.
   async function dropBoard(boardId) {
+    history.remove(boardId);
     const { shown } = pool;
     const shownBoard = shown && (pool.keyOf(shown) ?? parseBoardUrl(shown.webContents.getURL())?.boardId);
     const leaving = shownBoard === boardId ? home() : null;
     const view = pool.get(boardId);
     if (view) pool.discard(view);
+    notify(); // the arrows may have nowhere left to go
     await leaving;
   }
 
@@ -392,6 +432,8 @@ function createApp({
     openBoard,
     openLink,
     home,
+    back,
+    forward,
     setSidebar: changeSidebar,
     overlay: (on) => {
       overlaid = Boolean(on);
@@ -421,6 +463,10 @@ function createApp({
     {
       label: 'Board',
       submenu: [
+        // Miro lists no shortcut with these keys.
+        { label: 'Back', accelerator: 'CmdOrCtrl+[', click: back },
+        { label: 'Forward', accelerator: 'CmdOrCtrl+]', click: forward },
+        { type: 'separator' },
         {
           label: 'Open Link from Clipboard',
           accelerator: 'CmdOrCtrl+L',

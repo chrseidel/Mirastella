@@ -1,4 +1,5 @@
-/* The sidebar width and the top bar height match the view bounds set in src/main/main.js. */
+/* The sidebar width and the top row height match the view bounds set in src/main/main.js.
+   The top row stands in for the title bar: the traffic lights lie over its left end. */
 :root {
   color-scheme: light dark;
   font: 13px system-ui;
@@ -7,12 +8,14 @@
   --hover: color-mix(in srgb, CanvasText 7%, transparent);
   --active: color-mix(in srgb, AccentColor 24%, transparent);
   --muted: color-mix(in srgb, CanvasText 55%, transparent);
+  --top: 36px;
+  --lights: 80px; /* kept clear for the traffic lights */
 }
 
 body {
   display: grid;
   grid-template-columns: clamp(200px, var(--sidebar-width, 280px), 480px) minmax(0, 1fr);
-  grid-template-rows: 36px minmax(0, 1fr);
+  grid-template-rows: var(--top) minmax(0, 1fr);
   height: 100vh;
   margin: 0;
   overflow: hidden;
@@ -50,13 +53,74 @@ aside {
   touch-action: none;
 }
 
+.titlebar,
 header {
-  grid-area: 1 / 2;
   display: flex;
   align-items: center;
-  gap: 8px;
+  -webkit-app-region: drag; /* moves the window; a double click does what the system is set to */
+}
+
+button,
+input,
+dialog,
+#resizer,
+#status { /* a cut-off message shows the rest on hover */
+  -webkit-app-region: no-drag;
+}
+
+.titlebar {
+  flex: none;
+  justify-content: flex-end;
+  height: var(--top);
+  padding: 0 8px 0 var(--lights);
+}
+
+header {
+  grid-area: 1 / 2;
+  container-type: inline-size;
+  gap: 4px;
+  min-width: 0;
   padding: 0 8px;
   white-space: nowrap;
+}
+
+body.collapsed header {
+  padding-left: var(--lights);
+}
+
+body.collapsed.full-screen header {
+  padding-left: 8px;
+}
+
+#nav {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+
+#nav button {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  font: 15px/1 system-ui;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+
+#nav #back,
+#nav #forward {
+  font-size: 20px;
+}
+
+#nav button:enabled:hover {
+  color: CanvasText;
+  background: var(--hover);
+}
+
+#nav button:disabled {
+  opacity: 0.35;
 }
 
 header button {
@@ -83,11 +147,26 @@ header button {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 #save-offer[hidden] {
   display: none;
+}
+
+/* Beside a wide sidebar in a narrow window, the button asks by itself. */
+@container (width < 540px) {
+  header button {
+    padding-inline: 4px;
+  }
+
+  #save-offer > span {
+    display: none;
+  }
+
+  #save-offer-save::after {
+    content: ' password';
+  }
 }
 
 aside input {

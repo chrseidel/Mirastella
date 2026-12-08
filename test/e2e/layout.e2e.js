@@ -51,18 +51,18 @@ exports.tests = (temp) => {
   const released = () => waitFor(() => keeper.view.getVisible(), 'the view after the drag');
 
   return [
-    ['the top bar has the toggle at its left and the buttons at its right end; there is no footer', async () => {
+    ['the top bar has the breadcrumb at its left and the buttons at its right end; there is no footer', async () => {
       await start();
       await viewStartsAt(280);
       assert.equal(await ui('document.querySelector("footer")'), null);
-      for (const id of ['toggle-sidebar', 'breadcrumb', 'status', 'copy-invite', 'edit-password']) {
+      for (const id of ['breadcrumb', 'status', 'copy-invite', 'edit-password']) {
         assert.equal(await ui(`document.querySelector('#${id}').closest('header') !== null`), true, id);
       }
       const bar = await box('header');
-      const toggle = await box('#toggle-sidebar');
+      const crumbs = await box('#breadcrumb');
       const invite = await box('#copy-invite');
       const password = await box('#edit-password');
-      assert.ok(toggle.left - bar.left <= 12, 'toggle at the left');
+      assert.ok(crumbs.left - bar.left <= 12, 'breadcrumb at the left');
       assert.ok(bar.right - password.right <= 12 && password.right <= bar.right, 'password button at the right end');
       assert.ok(invite.right <= password.left && password.left - invite.right <= 12, 'invite beside it');
       assert.equal((await box('aside')).height, HEIGHT);
@@ -79,7 +79,7 @@ exports.tests = (temp) => {
       await waitFor(async () => await ui('innerWidth') === minWidth && await asideWidth() === 480, 'the narrow bar');
       assert.equal(await ui('{ const e = document.querySelector("#breadcrumb"); e.scrollWidth > e.clientWidth }'), true);
       assert.ok((await box('#edit-password')).right <= minWidth);
-      assert.ok((await box('#copy-invite')).left >= (await box('#toggle-sidebar')).right);
+      assert.ok((await box('#copy-invite')).left >= (await box('header')).left);
       assert.ok((await box('#edit-password')).height < TOP, 'one line');
       keeper.win.setContentSize(WIDTH, HEIGHT);
       await ui('window.keeper.setSidebar({ width: 280 })');

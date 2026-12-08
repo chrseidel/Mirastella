@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('keeper', {
   openBoard: call('openBoard'),
   openLink: call('openLink'),
   home: call('home'),
+  back: call('back'),
+  forward: call('forward'),
   overlay: call('overlay'),
   setSidebar: call('setSidebar'),
   addFolder: call('addFolder'),
