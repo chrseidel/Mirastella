@@ -190,8 +190,10 @@ exports.tests = (temp) => {
     }],
 
     ['the menu goes back and forward too', async () => {
-      assert.equal(menuItem('Back').accelerator, 'CmdOrCtrl+[');
-      assert.equal(menuItem('Forward').accelerator, 'CmdOrCtrl+]');
+      assert.equal(menuItem('Back').accelerator, 'Alt+CmdOrCtrl+Left');
+      assert.equal(menuItem('Forward').accelerator, 'Alt+CmdOrCtrl+Right');
+      assert.deepEqual(await ui('[document.querySelector("#back").title, document.querySelector("#forward").title]'),
+        ['Back (⌥⌘←)', 'Forward (⌥⌘→)']);
       menuItem('Back').click();
       await showing('a=');
       menuItem('Forward').click();
@@ -229,6 +231,31 @@ exports.tests = (temp) => {
       await waitFor(() => keeper.getState().lastBoardId === 'c=', 'board c');
       await ui('window.keeper.removeBoard("a=")'); // hidden
       await arrowsAre(false, false);
+      await close(keeper);
+    }],
+
+    // Board `fail=` never loads, so it is in the history but not in the library.
+    ['Forward over nothing but boards that never loaded leaves both arrows disabled', async () => {
+      keeper = await startApp(path.join(temp, 'skip-forward'));
+      await open('a=', 'Alpha');
+      await keeper.openLink(link('fail='));
+      await click('back');
+      await showing('a=');
+      await arrowsAre(false, true);
+      await click('forward');
+      await arrowsAre(false, false);
+      assert.equal(shown(), contents['a=']);
+      await close(keeper);
+    }],
+
+    ['Back over nothing but boards that never loaded leaves both arrows disabled', async () => {
+      keeper = await startApp(path.join(temp, 'skip-back'));
+      await keeper.openLink(link('fail='));
+      await open('a=', 'Alpha');
+      await arrowsAre(true, false);
+      await click('back');
+      await arrowsAre(false, false);
+      assert.equal(shown(), contents['a=']);
       await close(keeper);
     }],
   ];

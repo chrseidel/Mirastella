@@ -367,9 +367,15 @@ function createApp({
   // `direction` is 'back' or 'forward'. A board that never got into the library is skipped.
   function step(direction) {
     let boardId = history[direction]();
+    let skipped = false;
     while (boardId !== null && !Object.hasOwn(state.boards, boardId)) {
       history.remove(boardId);
+      skipped = true;
       boardId = history[direction]();
+    }
+    // Nothing but skipped boards that way: the history returns to the shown board, if it is one.
+    if (skipped && boardId === null && typeof pool.keyOf(pool.shown) === 'string') {
+      history[direction === 'back' ? 'forward' : 'back']();
     }
     notify();
     if (boardId !== null) return openBoard(boardId);
@@ -463,9 +469,10 @@ function createApp({
     {
       label: 'Board',
       submenu: [
-        // Miro lists no shortcut with these keys.
-        { label: 'Back', accelerator: 'CmdOrCtrl+[', click: back },
-        { label: 'Forward', accelerator: 'CmdOrCtrl+]', click: forward },
+        // Not ⌘[ and ⌘]: some keyboards, the German one among them, need ⌥ for the brackets.
+        // Whether Miro uses these keys itself is only partly checked (its public shortcut list).
+        { label: 'Back', accelerator: 'Alt+CmdOrCtrl+Left', click: back },
+        { label: 'Forward', accelerator: 'Alt+CmdOrCtrl+Right', click: forward },
         { type: 'separator' },
         {
           label: 'Open Link from Clipboard',
