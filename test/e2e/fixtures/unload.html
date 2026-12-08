@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Busy Board - Miro</title>
+  </head>
+  <body>
+    <p>Stand-in for a Miro page that asks not to be left.</p>
+    <script>
+      addEventListener('beforeunload', (event) => {
+        event.preventDefault();
+        event.returnValue = '';
+      });
+    </script>
+  </body>
+</html>

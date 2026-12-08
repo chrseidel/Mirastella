@@ -39,6 +39,8 @@ function createMiroView({ partition, handleHttps, show, onPage }) {
     target.on('did-create-window', (popup) => guard(popup.webContents));
   }
   guard(contents);
+  // Electron shows no "Leave site?" dialog: a beforeunload handler would silently stop a board switch.
+  contents.on('will-prevent-unload', (event) => event.preventDefault());
 
   contents.on('did-navigate', (_event, url) => onPage(url, null));
   contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {

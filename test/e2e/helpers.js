@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createApp } = require('../../src/main/main');
 
-const BOARD_PAGE = fs.readFileSync(path.join(__dirname, 'fixtures/board.html'), 'utf8');
+const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
+const BOARD_PAGE = fixture('board.html');
+const UNLOAD_PAGE = fixture('unload.html'); // served for board `busy=`
 const html = (body) => new Response(body, { headers: { 'content-type': 'text/html' } });
 
 // Reversible and visibly not the plain text; no Keychain involved.
@@ -33,7 +35,7 @@ async function startApp(userDataDir) {
       const url = new URL(request.url);
       if (url.origin !== 'https://miro.com') return html('<title>Elsewhere</title>');
       if (url.searchParams.has('redirect')) return Response.redirect(`${url.origin}${url.pathname}`, 302);
-      return html(BOARD_PAGE);
+      return html(url.pathname === '/app/board/busy=/' ? UNLOAD_PAGE : BOARD_PAGE);
     },
   });
   const contents = keeper.view.webContents;

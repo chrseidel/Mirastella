@@ -92,6 +92,14 @@ exports.tests = (temp) => {
       assert.equal(unseal(board('r=').link), pasted);
     }],
 
+    ['a page that blocks unloading cannot stop a board switch', async () => {
+      await keeper.openLink('https://miro.com/app/board/busy=/');
+      await inPage(keeper.view.webContents, 'null'); // a user gesture, without which Chromium ignores the handler
+      const next = 'https://miro.com/app/board/next=/';
+      keeper.openLink(next); // not awaited: a blocked load may never settle
+      await waitFor(() => url() === next && !keeper.view.webContents.isLoading() && board('next='), 'the next board');
+    }],
+
     ['the next start shows the last board', async () => {
       await keeper.openLink(SHARED);
       await close(keeper);
