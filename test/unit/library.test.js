@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   createLibrary, recordBoard, addFolder, renameFolder, deleteFolder, move, children,
-  countBoards, removeBoard, restore, setFavorite, revealBoard, searchBoards, setSidebar, setLanguage,
+  countBoards, removeBoard, restore, revealBoard, searchBoards, setSidebar, setLanguage,
 } = require('../../src/core/library.js');
 
 const moveFolder = (s, id, parentId) => move(s, {kind: 'folder', id}, parentId, null);
@@ -101,13 +101,13 @@ test('unknown folders never orphan a board or folder', () => {
   assert.equal(s.folders[a].parentId, null);
   assert.equal(s.folders[addFolder(s, 'B', 'gone')].parentId, null);
 });
-test('favorite is switched on and off', () => {
+test('favorites are gone; a stored flag is kept as it is', () => {
   const s = createLibrary();
   recordBoard(s, {id: 'x'});
-  setFavorite(s, 'x', true);
+  s.boards.x.favorite = true;
+  recordBoard(s, {id: 'x', title: 'X'});
   assert.equal(s.boards.x.favorite, true);
-  setFavorite(s, 'x', false);
-  assert.equal(s.boards.x.favorite, false);
+  assert.equal(require('../../src/core/library').setFavorite, undefined);
 });
 test('removing a board also forgets it as the last board', () => {
   const s = createLibrary();

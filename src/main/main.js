@@ -3,11 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  app, BrowserWindow, Menu, clipboard, dialog, nativeTheme, safeStorage: systemSafeStorage, shell,
+  app, BrowserWindow, clipboard, dialog, nativeTheme, safeStorage: systemSafeStorage, shell,
 } = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
 const {
-  MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, setSidebar, setLanguage, setTheme,
+  MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, move, setSidebar, setLanguage, setTheme,
 } = require('../core/library');
 const { createT, defaultLanguage } = require('../core/i18n');
 const store = require('../core/store');
@@ -56,13 +56,11 @@ function readSettings(file) {
   }
 }
 
-const showContextMenu = (template, win) => Menu.buildFromTemplate(template).popup({ window: win });
-
-// Call once Electron is ready. The e2e tests replace `confirm` and `popupMenu`, which are native.
+// Call once Electron is ready. The e2e tests replace `confirm`, which is native.
 // `offscreen` renders the pages without a window on screen, so that `npm run shots` can capture them.
 function createApp({
   userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage,
-  confirm, popupMenu = showContextMenu, officialSettings, locale = app.getLocale(), offscreen = false,
+  confirm, officialSettings, locale = app.getLocale(), offscreen = false,
 }) {
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file, locale);
@@ -426,6 +424,22 @@ function createApp({
     return true;
   }
 
+  // "Add board by link": the board goes to the end of `folderId` (the Inbox if that is unknown), a
+  // known one moves there; then it opens, so that its title arrives. False when the text is no board
+  // link. Only the first word counts, as for `openLink`.
+  function addBoard(text, folderId) {
+    const [first] = typeof text === 'string' ? text.trim().split(/\s+/) : [];
+    const parsed = parseBoardUrl(first);
+    if (!parsed) return false;
+    const into = typeof folderId === 'string' && Object.hasOwn(state.folders, folderId) ? folderId : 'inbox';
+    const known = Object.hasOwn(state.boards, parsed.boardId);
+    recordBoard(state, { id: parsed.boardId, folderId: into });
+    if (known && state.boards[parsed.boardId].folderId !== into) move(state, { kind: 'board', id: parsed.boardId }, into, null);
+    commit();
+    openLink(first).catch(() => {}); // the error could quote the link
+    return true;
+  }
+
   // Shows the Miro home page at once; the returned promise settles once a new one has loaded.
   async function home() {
     request += 1;
@@ -551,6 +565,7 @@ function createApp({
     getState: () => state,
     openBoard,
     openLink,
+    addBoard,
     home,
     back,
     forward,
@@ -564,9 +579,9 @@ function createApp({
       pool.shown?.setVisible(!overlaid);
     },
     commit,
+    notify,
     vault,
     confirm: ask,
-    popupMenu: (template) => popupMenu(template, win),
     dropBoard,
     answerOffer,
     isView: (contents) => byContents.has(contents),

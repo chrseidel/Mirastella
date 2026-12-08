@@ -25,10 +25,9 @@ const boardState = document.querySelector('#board-state');
 const languageButton = document.querySelector('#language');
 const themeButton = document.querySelector('#theme');
 const toggleButton = document.querySelector('#toggle-sidebar');
+const addButton = document.querySelector('#add');
+const treeArea = document.querySelector('.tree-area');
 const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
-
-const BOARD_DRAG = 'application/x-boardkeeper-board';
-const FOLDER_DRAG = 'application/x-boardkeeper-folder';
 
 let state = null;
 let language = null; // of the texts on the page
@@ -36,7 +35,10 @@ let t = createT('en'); // replaced by the first state
 let statusKey = null; // the top bar's message and the dialog's, kept as keys to follow the language
 let passwordStatusKey = null;
 let activeBoardId = null;
-let renamingId = null; // the folder being renamed, or about to be
+// What is typed in the tree, or null: `{mode: 'rename', id}`, `{mode: 'folder', parentId}` (a new
+// folder) or `{mode: 'board', folderId}` (a board by link).
+let edit = null;
+let focusWanted = null; // the key of the row that takes the focus once it is drawn
 let scrolledTo = null; // the active board already scrolled into view
 let drag = null; // { offset, width, start } while the sidebar's edge is held
 // The open password dialog, or null. It names the board, so that nothing goes to the one shown later;
@@ -73,29 +75,88 @@ function breadcrumb(boardId) {
 // Puts the icon named by `data-icon` into each such element.
 for (const element of document.querySelectorAll('[data-icon]')) element.append(icon(element.dataset.icon));
 
-function renameInput(folderId) {
+// The field of `edit`. Enter keeps what is typed, Esc discards it; leaving a name field keeps it,
+// leaving the link field discards it. A blank name is refused.
+function editInput() {
+  const current = edit;
   const input = document.createElement('input');
-  input.className = 'rename';
-  input.value = state.folders[folderId].name;
+  input.className = current.mode === 'board' ? 'add-link' : 'rename';
   input.spellcheck = false;
-  let done = false; // removing the input blurs it, which must not save a second time
-  function finish(keep) {
-    if (done) return;
+  input.setAttribute('aria-describedby', 'edit-hint');
+  if (current.mode === 'rename') input.value = state.folders[current.id].name;
+  else if (current.mode === 'folder') input.value = t('folder.new');
+  else input.placeholder = t('add.placeholder');
+  input.setAttribute('aria-label', t({ rename: 'context.rename', folder: 'folder.new', board: 'add.board' }[current.mode]));
+  let done = false; // removing the input blurs it, which must not finish a second time
+
+  function end(focusKey) {
     done = true;
-    renamingId = null;
-    const name = input.value.trim();
-    if (keep && name && name !== state.folders[folderId]?.name) window.keeper.renameFolder(folderId, name);
+    edit = null;
+    focusWanted = focusKey;
     input.remove();
     render();
   }
+
+  async function finish(keep, byKey) {
+    if (done) return;
+    const value = input.value.trim();
+    if (current.mode === 'board') {
+      if (!keep || !value) return end(byKey ? 'add' : null);
+      done = true; // until main has answered
+      if (await window.keeper.addBoard(input.value, current.folderId)) return end(null);
+      done = false;
+      input.setAttribute('aria-invalid', 'true');
+      document.querySelector('#edit-hint')?.replaceChildren(t('add.invalid'));
+      return;
+    }
+    if (current.mode === 'rename') {
+      if (keep && value && value !== state.folders[current.id]?.name) window.keeper.renameFolder(current.id, value);
+      return end(byKey ? `folder:${current.id}` : null);
+    }
+    if (!keep || !value) return end(byKey ? 'add' : null);
+    end(null);
+    const id = await window.keeper.addFolder(current.parentId, value);
+    if (byKey && id) {
+      focusWanted = `folder:${id}`;
+      render();
+    }
+  }
   input.addEventListener('keydown', (event) => {
-    if (event.isComposing) return; // Enter ends the composition, not the renaming
-    if (event.key === 'Enter') finish(true);
-    else if (event.key === 'Escape') finish(false);
+    if (event.isComposing) return; // Enter ends the composition, not the editing
+    if (event.key === 'Enter') finish(true, true);
+    else if (event.key === 'Escape') finish(false, true);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
   });
-  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('input', () => {
+    if (input.getAttribute('aria-invalid') !== 'true') return;
+    input.removeAttribute('aria-invalid');
+    document.querySelector('#edit-hint')?.replaceChildren(...editHint());
+  });
+  input.addEventListener('blur', () => finish(current.mode !== 'board', false));
   input.addEventListener('click', (event) => event.stopPropagation());
   return input;
+}
+
+// `Enter save  Esc cancel`, below the field.
+function editHint() {
+  const key = (name) => {
+    const element = document.createElement('kbd');
+    element.textContent = t(name);
+    return element;
+  };
+  return [key('key.enter'), ` ${t('edit.save')} `, key('key.escape'), ` ${t('edit.cancel')}`];
+}
+
+function hintElement() {
+  const hint = document.createElement('div');
+  hint.id = 'edit-hint';
+  hint.className = 'edit-hint';
+  hint.setAttribute('role', 'none');
+  hint.setAttribute('aria-live', 'polite');
+  hint.append(...editHint());
+  return hint;
 }
 
 const rowKey = (element) => `${element.dataset.kind}:${element.dataset.id}`;
@@ -129,8 +190,7 @@ function signalsOf(row) {
   return signals;
 }
 
-// `dropId` is the folder that something dropped on this row moves to.
-function rowElement(row, dropId) {
+function rowElement(row) {
   const element = document.createElement('div');
   element.className = `row ${row.kind}`;
   element.dataset.kind = row.kind;
@@ -146,7 +206,6 @@ function rowElement(row, dropId) {
     element.tabIndex = -1;
   }
   if (row.shortcut) element.setAttribute('aria-keyshortcuts', `Control+${row.shortcut.replace(/\D/g, '')}`);
-  if (dropId) element.dataset.drop = dropId;
   if (row.kind === 'folder') {
     element.classList.toggle('open', row.open);
     element.setAttribute('aria-expanded', row.open);
@@ -156,11 +215,11 @@ function rowElement(row, dropId) {
   element.classList.toggle('active', active);
   if (active && row.kind !== 'result') element.setAttribute('aria-selected', 'true');
 
-  const renaming = row.kind === 'folder' && row.id === renamingId;
+  const renaming = row.kind === 'folder' && edit?.mode === 'rename' && row.id === edit.id;
   const lead = span('twisty');
   if (row.kind === 'recent') lead.append(span(row.loading ? 'dot pending' : 'dot'));
   else lead.append(icon(row.kind === 'folder' ? 'chevron' : 'board'));
-  let name = renaming ? renameInput(row.id) : labelWithMatch(row.label, row.kind === 'result' ? search.value : '');
+  let name = renaming ? editInput() : labelWithMatch(row.label, row.kind === 'result' ? search.value : '');
   if (row.kind === 'result') {
     const text = span('text');
     text.append(name, span('path', row.path));
@@ -168,9 +227,52 @@ function rowElement(row, dropId) {
   }
   element.append(lead, name, signalsOf(row));
   if (row.loading) element.append(span('loading-bar'));
-  element.draggable = !renaming && (row.kind === 'folder' || row.kind === 'board') && row.id !== 'inbox';
+  // The Inbox stays where it is, with its name.
+  if ((row.kind === 'folder' || row.kind === 'board') && row.id !== 'inbox' && !renaming) {
+    element.dataset.movable = 'true';
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'more';
+    more.tabIndex = -1; // the row is the tab stop; Shift+F10 opens the menu from it
+    more.setAttribute('aria-label', t('context.more', { name: row.label }));
+    more.setAttribute('aria-haspopup', 'menu');
+    more.append(icon('more'));
+    element.append(more);
+  }
+  if (menuTarget?.id === row.id && row.kind !== 'result' && menu.isOpen()) element.classList.add('menu-open');
   element.title = renaming ? '' : row.label;
   return element;
+}
+
+// A row with a field for a new folder or board, at the end of where it will go.
+function draftElement(depth) {
+  const element = document.createElement('div');
+  element.className = 'row draft';
+  element.dataset.kind = 'draft';
+  element.dataset.depth = depth;
+  element.style.setProperty('--depth', depth);
+  const lead = span('twisty');
+  lead.append(icon(edit.mode === 'folder' ? 'chevron' : 'board'));
+  element.append(lead, editInput());
+  return element;
+}
+
+// Where the draft goes among the rows: the end of its folder, or of the top level, before the Inbox.
+function insertDraft(elements) {
+  const parentId = edit.mode === 'folder' ? edit.parentId : edit.folderId;
+  let at;
+  let depth = 0;
+  if (parentId === null) {
+    at = elements.findIndex((element) => element.dataset.kind === 'folder' && element.dataset.id === 'inbox');
+    if (at === -1) at = elements.length;
+  } else {
+    const parent = elements.findIndex((element) => element.dataset.kind === 'folder' && element.dataset.id === parentId);
+    if (parent === -1) return elements;
+    depth = Number(elements[parent].dataset.depth) + 1;
+    at = parent + 1;
+    while (at < elements.length && Number(elements[at].dataset.depth) >= depth) at += 1;
+  }
+  return [...elements.slice(0, at), draftElement(depth), ...elements.slice(at)];
 }
 
 // One row of each container takes Tab: the one last focused there, else the active board, else the first.
@@ -214,7 +316,7 @@ function renderResults() {
   tree.setAttribute('aria-label', t('search.label'));
   selected = Math.max(0, Math.min(selected, results.length - 1));
   const elements = results.map((row, index) => {
-    const element = rowElement(row, null);
+    const element = rowElement(row);
     element.id = `result-${index}`;
     element.setAttribute('aria-selected', String(index === selected));
     element.classList.toggle('selected', index === selected);
@@ -236,12 +338,16 @@ function renderTree(rows) {
   search.removeAttribute('aria-activedescendant');
   resultsSection.textContent = '';
   const recentRows = rows.filter((row) => row.kind === 'recent');
-  recentList.replaceChildren(...recentRows.map((row) => rowElement(row, null)));
+  recentList.replaceChildren(...recentRows.map((row) => rowElement(row)));
   document.body.classList.toggle('no-recent', recentRows.length === 0);
-  const elements = rows.filter((row) => row.kind === 'folder' || row.kind === 'board').map((row) => {
-    const dropId = row.kind === 'folder' ? row.id : state.boards[row.id].folderId;
-    return rowElement(row, dropId);
-  });
+  let elements = rows.filter((row) => row.kind === 'folder' || row.kind === 'board').map((row) => rowElement(row));
+  if (edit && edit.mode !== 'rename') elements = insertDraft(elements);
+  const field = elements.find((element) => element.querySelector('input'));
+  if (field) {
+    const hint = hintElement();
+    hint.style.setProperty('--depth', field.dataset.depth);
+    elements.splice(elements.indexOf(field) + 1, 0, hint);
+  }
   tree.replaceChildren(...elements);
   setTabStop(recentList);
   setTabStop(tree);
@@ -256,9 +362,14 @@ function renderTree(rows) {
 }
 
 function render() {
-  // Redrawing would throw away what is being typed; the end of renaming redraws.
-  if (!state || tree.querySelector('input.rename')) return;
-  const focused = document.activeElement?.classList.contains('row') ? rowKey(document.activeElement) : null;
+  // Redrawing would throw away what is being typed; the end of editing redraws.
+  if (!state || tree.querySelector('input')) return;
+  // A folder being renamed, or the item of the open menu, may have gone meanwhile.
+  if (edit?.mode === 'rename' && !Object.hasOwn(state.folders, edit.id)) edit = null;
+  if (menuTarget && !Object.hasOwn(menuTarget.kind === 'folder' ? state.folders : state.boards, menuTarget.id)) {
+    menu.close(false);
+  }
+  const focused = focusWanted ?? (document.activeElement?.classList.contains('row') ? rowKey(document.activeElement) : null);
 
   const searching = search.value.trim() !== '';
   document.body.classList.toggle('searching', searching);
@@ -274,20 +385,29 @@ function render() {
     renderTree(rows);
   }
 
-  const input = tree.querySelector('input.rename');
+  const input = tree.querySelector('input');
   if (input) {
     input.scrollIntoView({ block: 'nearest' });
     input.focus();
     input.select();
+  } else if (focused === 'add') {
+    focusWanted = null;
+    addButton.focus();
   } else if (focused) {
-    treeItems().find((row) => rowKey(row) === focused)?.focus();
+    const row = treeItems().find((element) => rowKey(element) === focused);
+    if (row) {
+      focusWanted = null;
+      row.focus();
+    }
   }
+  treeDrag.refresh();
 }
 
-function startRename(folderId) {
+// `next` is what `edit` becomes; a field still open is finished first.
+function startEdit(next) {
   search.value = ''; // search results show no folders
-  tree.querySelector('input.rename')?.blur();
-  renamingId = folderId;
+  tree.querySelector('input')?.blur();
+  edit = next;
   render();
 }
 
@@ -409,7 +529,8 @@ function updateActions() {
   copyInvite.disabled = !known;
   editPassword.disabled = !known;
   if (!editing) return;
-  if (editing.boardId !== activeBoardId || !known) closeDialog();
+  // Another board shown, or this one gone: the dialog goes, so that nothing reaches the wrong board.
+  if (editing.shownWith !== activeBoardId || !Object.hasOwn(state.boards, editing.boardId)) closeDialog();
   else updateDialog();
 }
 
@@ -422,8 +543,10 @@ function updateDialog() {
   saveButton.disabled = passwordInput.value === '';
 }
 
-function openDialog() {
-  editing = { boardId: activeBoardId };
+// For the shown board, or from a row's menu for any board. It stays only while the same board is shown.
+function openDialog(boardId) {
+  if (!Object.hasOwn(state.boards, boardId)) return;
+  editing = { boardId, shownWith: activeBoardId };
   showStatus(null);
   updateDialog();
   window.keeper.overlay(true); // the Miro view would cover the dialog
@@ -446,7 +569,7 @@ function closeDialog() {
 }
 
 dialog.addEventListener('close', dialogClosed);
-editPassword.addEventListener('click', openDialog);
+editPassword.addEventListener('click', () => openDialog(activeBoardId));
 document.querySelector('#close-password').addEventListener('click', closeDialog);
 passwordInput.addEventListener('input', updateDialog);
 
@@ -525,10 +648,11 @@ window.keeper.onState((newState, boardId, prompt, frame) => {
   updateActions();
   showBoardState();
   updateFooter();
+  toast.show(state.sidebarCollapsed ? null : state.toast);
+  if (state.sidebarCollapsed) menu.close(false); // the rail has no menus
   render();
   if (searchWanted && !state.sidebarCollapsed) focusSearch();
 });
-window.keeper.onRename(startRename);
 
 // ⌘K, from the menu: once the sidebar is open.
 function focusSearch() {
@@ -612,6 +736,19 @@ function treeKey(event) {
       if (kind === 'folder') window.keeper.toggleFolder(id);
       else window.keeper.openBoard(id);
       break;
+    case 'F2':
+      if (kind === 'folder' && id !== 'inbox') startEdit({ mode: 'rename', id });
+      break;
+    case 'Backspace':
+    case 'Delete':
+      if (event.shiftKey || (kind === 'folder' && id === 'inbox')) return;
+      removeItem(kind === 'folder' ? 'folder' : 'board', id, row);
+      break;
+    case 'F10':
+    case 'ContextMenu':
+      if (event.key === 'F10' && !event.shiftKey) return;
+      openRowMenu(row, null);
+      break;
     default:
       return;
   }
@@ -629,70 +766,140 @@ for (const container of [tree, recentList]) {
   });
 }
 
-document.querySelector('#new-folder').addEventListener('click', async () => {
-  startRename(await window.keeper.addFolder(null));
-});
-
 function rowClick(event) {
   const row = event.target.closest('.row');
-  if (!row) return;
+  if (!row || row.classList.contains('draft')) return;
+  const more = event.target.closest('.more');
+  if (more) {
+    openRowMenu(row, more);
+    return;
+  }
   if (row.dataset.kind === 'folder') window.keeper.toggleFolder(row.dataset.id);
   else window.keeper.openBoard(row.dataset.id);
 }
 tree.addEventListener('click', rowClick);
 recentList.addEventListener('click', rowClick);
 
+// The menus. They live in the sidebar, which they never leave; the rail has none.
+const menu = createMenu(sidebar);
+let menuTarget = null; // the {kind, id} the row menu is for
+
+// Deletes at once; the toast offers Undo. A row that had the focus hands it to its neighbour.
+function removeItem(kind, id, row) {
+  if (row?.isConnected && (row === document.activeElement || menuTarget?.id === id)) {
+    const rows = [...row.parentElement.querySelectorAll('.row[role="treeitem"]')];
+    const at = rows.indexOf(row);
+    const depth = Number(row.dataset.depth);
+    const after = rows.slice(at + 1).find((other) => Number(other.dataset.depth) <= depth || kind !== 'folder');
+    const next = after ?? rows[at - 1];
+    focusWanted = next ? rowKey(next) : null;
+  }
+  window.keeper.remove(kind, id).then((removed) => {
+    if (!removed) focusWanted = null;
+  });
+}
+
+// The folders, in the tree's order, for Move to…: a folder never into itself or below itself.
+function moveEntries(item) {
+  const current = item.kind === 'folder' ? state.folders[item.id].parentId : state.boards[item.id].folderId;
+  const go = (parentId) => () => window.keeper.move(item, parentId, null);
+  const entries = item.kind === 'folder'
+    ? [{ label: t('context.topLevel'), disabled: current === null, action: go(null) }] : [];
+  const folders = Object.values(state.folders);
+  const within = (parentId) => folders.filter((folder) => folder.parentId === parentId)
+    .sort((a, b) => (a.id === 'inbox') - (b.id === 'inbox') || a.order - b.order);
+  (function add(parentId, depth) {
+    for (const folder of within(parentId)) {
+      if (item.kind === 'folder' && folder.id === item.id) continue;
+      entries.push({ label: folderName(t, folder), depth, disabled: folder.id === current, action: go(folder.id) });
+      add(folder.id, depth + 1);
+    }
+  }(null, 0));
+  return entries;
+}
+
+function rowEntries(item, row) {
+  const moveTo = {
+    label: t('context.moveTo'),
+    keepOpen: true,
+    action: () => menu.show(moveEntries(item), undefined, { label: t('context.moveTo') }),
+  };
+  const remove = {
+    label: t('context.delete'), key: t('key.backspace'), shortcut: 'Backspace', danger: true,
+    action: () => removeItem(item.kind, item.id, row),
+  };
+  if (item.kind === 'folder') {
+    const rename = {
+      label: t('context.rename'), key: t('key.f2'), shortcut: 'F2', action: () => startEdit({ mode: 'rename', id: item.id }),
+    };
+    return [rename, moveTo, 'separator', remove];
+  }
+  // A board's name is Miro's: a new one would be overwritten by the next title, so there is no Rename.
+  return [moveTo, { label: t('context.setPassword'), action: () => openDialog(item.id) }, 'separator', remove];
+}
+
+// `at` is the ⋯ button, a `{x, y}` point, or null for the row's own ⋯ (from the keyboard).
+function openRowMenu(row, at) {
+  if (state.sidebarCollapsed || row.classList.contains('result')) return;
+  const item = { kind: row.dataset.kind === 'folder' ? 'folder' : 'board', id: row.dataset.id };
+  if (item.id === 'inbox' || !Object.hasOwn(item.kind === 'folder' ? state.folders : state.boards, item.id)) return;
+  menuTarget = item;
+  const button = at?.x === undefined ? (at ?? row.querySelector('.more') ?? row) : null;
+  row.classList.add('menu-open');
+  menu.show(rowEntries(item, row), button ? { rect: button.getBoundingClientRect() } : at, {
+    label: row.getAttribute('aria-label'), returnFocus: row,
+  });
+}
+
+function openAddMenu(at) {
+  if (state.sidebarCollapsed) return;
+  menuTarget = null;
+  menu.show([
+    { label: t('folder.new'), action: () => startEdit({ mode: 'folder', parentId: null }) },
+    { label: t('add.board'), action: () => startAdd('inbox') },
+  ], at ?? { rect: addButton.getBoundingClientRect() }, { label: t('add.menu'), returnFocus: addButton });
+}
+
+// The link field goes at the end of the folder, which opens for it.
+async function startAdd(folderId) {
+  if (!state.expanded.includes(folderId)) await window.keeper.toggleFolder(folderId);
+  startEdit({ mode: 'board', folderId });
+}
+
+addButton.addEventListener('click', () => openAddMenu(null));
+
 function rowMenu(event) {
   if (event.target.closest('input')) return;
   event.preventDefault();
   const row = event.target.closest('.row');
-  if (!row) window.keeper.showMenu('root', null);
-  else window.keeper.showMenu(row.dataset.kind === 'folder' ? 'folder' : 'board', row.dataset.id);
+  const at = { x: event.clientX, y: event.clientY };
+  if (!row) openAddMenu(at); // the empty space
+  else openRowMenu(row, at);
 }
 tree.addEventListener('contextmenu', rowMenu);
 recentList.addEventListener('contextmenu', (event) => {
   if (event.target.closest('.row')) rowMenu(event);
 });
+new MutationObserver(() => {
+  if (menu.isOpen()) return;
+  menuTarget = null;
+  for (const row of document.querySelectorAll('.row.menu-open')) row.classList.remove('menu-open');
+}).observe(menu.element, { attributes: true, attributeFilter: ['hidden'] });
 
-tree.addEventListener('dragstart', (event) => {
-  const { kind, id } = event.target.dataset;
-  event.dataTransfer.setData(kind === 'folder' ? FOLDER_DRAG : BOARD_DRAG, id);
-  event.dataTransfer.effectAllowed = 'move';
+const toast = createToast(sidebar.querySelector('footer'), {
+  undoLabel: () => t('toast.undo'),
+  onUndo: () => window.keeper.undo(),
 });
 
-// Where a drop at this point would go, or null if it would do nothing.
-function dropTarget(event) {
-  const { types } = event.dataTransfer;
-  const folder = types.includes(FOLDER_DRAG);
-  if (!folder && !types.includes(BOARD_DRAG)) return null;
-  const row = event.target.closest('.row');
-  // The empty space is the root, which holds folders only.
-  if (!row) return folder && search.value.trim() === '' ? { folderId: null, element: tree } : null;
-  const folderId = row.dataset.drop;
-  if (!folderId) return null;
-  return { folderId, element: tree.querySelector(`.folder[data-id="${CSS.escape(folderId)}"]`) };
-}
-
-function markDrop(element) {
-  for (const marked of document.querySelectorAll('.drop')) marked.classList.remove('drop');
-  element?.classList.add('drop');
-}
-
-tree.addEventListener('dragover', (event) => {
-  const target = dropTarget(event);
-  markDrop(target?.element);
-  if (target) event.preventDefault();
-});
-tree.addEventListener('dragleave', (event) => {
-  if (!tree.contains(event.relatedTarget)) markDrop(null);
-});
-tree.addEventListener('dragend', () => markDrop(null));
-tree.addEventListener('drop', (event) => {
-  const target = dropTarget(event);
-  markDrop(null);
-  if (!target) return;
-  event.preventDefault();
-  const folderId = event.dataTransfer.getData(FOLDER_DRAG);
-  if (folderId) window.keeper.moveFolder(folderId, target.folderId);
-  else window.keeper.moveBoard(event.dataTransfer.getData(BOARD_DRAG), target.folderId);
+// Dragging rows: the order a drop gives is saved at once.
+const treeDrag = createTreeDrag({
+  tree,
+  area: treeArea,
+  sidebar,
+  getState: () => state,
+  onDrop: (item, parentId, before) => window.keeper.move(item, parentId, before),
+  onOpen: (folderId) => {
+    if (!state.expanded.includes(folderId)) window.keeper.toggleFolder(folderId);
+  },
+  onStart: () => menu.close(false),
 });

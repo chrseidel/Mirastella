@@ -56,7 +56,7 @@ exports.tests = (temp) => {
       const state = createLibrary();
       recordBoard(state, { id: 'gone=', title: 'Gone', link: seal('https://miro.com/app/board/gone=/?share_link_id=5') });
       store.save(path.join(dir, 'library.json'), state);
-      keeper = await startApp(dir, { answer: true });
+      keeper = await startApp(dir);
       const real = keeper.safeStorage.decryptStringAsync;
       let release;
       keeper.safeStorage.decryptStringAsync = async (bytes) => {
@@ -65,7 +65,7 @@ exports.tests = (temp) => {
       };
       const opening = keeper.openBoard('gone=');
       await waitFor(() => release, 'the decryption');
-      await inPage(keeper.win.webContents, 'window.keeper.removeBoard("gone=")');
+      await inPage(keeper.win.webContents, 'window.keeper.remove("board", "gone=")');
       assert.equal(board('gone='), undefined);
       release();
       await opening;

@@ -33,39 +33,20 @@ exports.tests = (temp) => {
     .find((row) => row.querySelector('.label')?.textContent === ${JSON.stringify(label)})`;
   const click = (label) => ui(`${find(label)}.click()`);
 
-  // Right-clicks a row (or the empty space) and returns the menu the app wanted to show.
-  async function menuFor(label) {
-    keeper.native.menu = null;
-    const target = label === null ? 'document.querySelector("#tree")' : find(label);
-    await ui(`${target}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); null`);
-    return waitFor(() => keeper.native.menu, 'a context menu');
-  }
-  const labels = (menu) => menu.map((item) => item.label);
-  const choose = async (label, item) => (await menuFor(label)).find((entry) => entry.label === item).click();
-
   const renaming = () => ui('document.querySelector("input.rename")?.value ?? null');
   const type = (value, key) => ui(`{
     const input = document.querySelector('input.rename');
     input.value = ${JSON.stringify(value)};
     input.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }));
   } null`);
-
-  // Drags one row onto another, or onto the empty space of the tree.
-  const drag = (from, to) => ui(`{
-    const data = new DataTransfer();
-    const fire = (element, name) => {
-      const event = new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer: data });
-      element.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    const source = ${find(from)};
-    const target = ${to === null ? 'document.querySelector("#tree")' : find(to)};
-    fire(source, 'dragstart');
-    const accepted = fire(target, 'dragover');
-    if (accepted) fire(target, 'drop');
-    fire(source, 'dragend');
-    accepted;
-  }`);
+  const rename = (label) => ui(`{
+    const row = ${find(label)};
+    row.focus();
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+  } null`);
+  const folderId = (name) => Object.values(state().folders).find((folder) => folder.name === name).id;
+  const move = (kind, id, parentId, before = null) => ui(`window.keeper.move(${JSON.stringify({ kind, id })},
+    ${JSON.stringify(parentId)}, ${JSON.stringify(before)})`);
 
   return [
     ['opening a board in a closed nested folder reveals and highlights it', async () => {
@@ -75,7 +56,7 @@ exports.tests = (temp) => {
       await ui(`window.keeper.renameFolder("${outer}", "Clients")`);
       inner = await ui(`window.keeper.addFolder("${outer}")`);
       await ui(`window.keeper.renameFolder("${inner}", "Acme")`);
-      await ui(`window.keeper.moveBoard("deep=", "${inner}")`);
+      await move('board', 'deep=', inner);
       await ui('window.keeper.home()');
       await ui(`window.keeper.toggleFolder("${outer}")`);
       await ui(`window.keeper.toggleFolder("${inner}")`);
@@ -117,16 +98,11 @@ exports.tests = (temp) => {
       await showsRows(['Clients', '  Acme', '    Retro Two', 'Inbox']);
     }],
 
-    ['each kind of row has its own context menu', async () => {
-      assert.deepEqual(labels(await menuFor('Clients')), ['New Folder', 'Rename', 'Delete']);
-      assert.deepEqual(labels(await menuFor('Inbox')), ['New Folder']);
-      assert.deepEqual(labels(await menuFor('Retro Two')), ['Remove from Boardkeeper']);
-      assert.deepEqual(labels(await menuFor(null)), ['New Folder']);
-    }],
-
-    ['the button makes a folder that is renamed in place', async () => {
-      await ui('document.querySelector("#new-folder").click()');
-      await waitFor(async () => await renaming() === 'New Folder', 'the rename input');
+    ['+ makes a folder that is named in place', async () => {
+      await ui('document.querySelector("#add").click()');
+      await waitFor(() => ui('Boolean(document.querySelector("#menu:not([hidden])"))'), 'the + menu');
+      await ui(`[...document.querySelectorAll('#menu [role=menuitem]')].find((item) => item.textContent === 'New Folder').click()`);
+      await waitFor(async () => await renaming() === 'New Folder', 'the name field');
       await type('  Internal  ', 'Enter');
       await showsRows(['Clients', '  Acme', '    Retro Two', 'Internal', 'Inbox']);
       assert.equal(await renaming(), null);
@@ -134,59 +110,53 @@ exports.tests = (temp) => {
     }],
 
     ['blank names are refused and Escape changes nothing', async () => {
-      await choose('Internal', 'Rename');
+      await rename('Internal');
       await waitFor(async () => await renaming() === 'Internal', 'the rename input');
       await type('   ', 'Enter');
       await waitFor(async () => await renaming() === null, 'the end of renaming');
-      await choose('Internal', 'Rename');
+      await rename('Internal');
       await waitFor(async () => await renaming() === 'Internal', 'the rename input');
       await type('Other', 'Escape');
       await waitFor(async () => await renaming() === null, 'the end of renaming');
-      const id = Object.values(state().folders).find((folder) => folder.name === 'Internal').id;
+      const id = folderId('Internal');
       await ui(`window.keeper.renameFolder("${id}", "  ")`);
       await ui(`window.keeper.renameFolder("${id}")`);
       assert.equal(state().folders[id].name, 'Internal');
+      assert.equal(await ui('window.keeper.addFolder(null, "   ")'), null);
       await showsRows(['Clients', '  Acme', '    Retro Two', 'Internal', 'Inbox']);
     }],
 
     ['renaming survives a change from the page, and a subfolder can be made in the Inbox', async () => {
-      await choose('Inbox', 'New Folder');
-      await waitFor(async () => await renaming() === 'New Folder', 'the rename input');
+      await rename('Internal');
+      await waitFor(async () => await renaming() === 'Internal', 'the rename input');
       await ui('document.querySelector("input.rename").value = "Half typ"; null');
       await page('document.title = "Retro Three - Miro"');
       await waitFor(() => state().boards['deep='].title === 'Retro Three', 'the new title');
       await new Promise((resolve) => setTimeout(resolve, 100));
       assert.equal(await renaming(), 'Half typ');
-      await type('Later', 'Enter');
+      await type('Internal', 'Escape');
+      await ui('window.keeper.addFolder("inbox", "Later")');
       await showsRows(['Clients', '  Acme', '    Retro Three', 'Internal', 'Inbox', '  Later']);
     }],
 
-    ['drag and drop moves boards and folders', async () => {
-      assert.equal(await drag('Retro Three', 'Internal'), true);
-      await waitFor(() => state().boards['deep='].folderId !== inner, 'the board to move');
-      await click('Internal');
+    ['moves keep to what the tree allows', async () => {
+      assert.equal(await move('board', 'deep=', folderId('Internal')), true);
+      await ui(`window.keeper.toggleFolder("${folderId('Internal')}")`);
       await showsRows(['Clients', '  Acme', 'Internal', '  Retro Three', 'Inbox', '  Later']);
 
-      assert.equal(await drag('Acme', null), true); // empty space is the root
-      await showsRows(['Clients', 'Internal', '  Retro Three', 'Acme', 'Inbox', '  Later']);
+      assert.equal(await move('folder', inner, null, folderId('Internal')), true);
+      await showsRows(['Clients', 'Acme', 'Internal', '  Retro Three', 'Inbox', '  Later']);
       assert.equal(saved().folders[inner].parentId, null);
-
-      assert.equal(await drag('Acme', 'Retro Three'), true); // onto a board: into its folder
+      assert.equal(await move('folder', inner, folderId('Internal')), true);
       await showsRows(['Clients', 'Internal', '  Retro Three', '  Acme', 'Inbox', '  Later']);
-
-      await drag('Retro Three', 'Internal'); // where it already is: it keeps its place
-      await drag('Retro Three', 'Acme'); // onto a folder beside it, and back to the end
-      await waitFor(() => state().boards['deep='].folderId === inner, 'the board in Acme');
-      await drag('Retro Three', 'Internal');
-      await showsRows(['Clients', 'Internal', '  Acme', '  Retro Three', 'Inbox', '  Later']);
-      await drag('Retro Three', 'Internal');
-      await drag('Acme', 'Internal');
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.equal(await move('folder', inner, folderId('Internal'), 'deep='), true);
       await showsRows(['Clients', 'Internal', '  Acme', '  Retro Three', 'Inbox', '  Later']);
 
-      assert.equal(await drag('Retro Three', null), false); // boards have no place at the root
-      await drag('Internal', 'Acme'); // into its own subfolder
-      await drag('Inbox', 'Clients');
+      assert.equal(await move('board', 'deep=', null), false); // boards have no place at the top level
+      assert.equal(await move('folder', folderId('Internal'), inner), false); // into its own subfolder
+      assert.equal(await move('folder', 'inbox', outer), false);
+      assert.equal(await move('board', 'deep=', 'nowhere'), false);
+      assert.equal(await move('folder', inner, folderId('Internal'), 'deep='), true); // where it is already
       await new Promise((resolve) => setTimeout(resolve, 100));
       await showsRows(['Clients', 'Internal', '  Acme', '  Retro Three', 'Inbox', '  Later']);
     }],
@@ -213,31 +183,23 @@ exports.tests = (temp) => {
       await waitFor(async () => (await activeRows())[0] === 'Retro Three', 'the title');
     }],
 
-    ['deleting a folder asks first and moves its boards to the Inbox', async () => {
-      keeper.native.answer = false;
-      await choose('Internal', 'Delete');
-      await waitFor(() => keeper.native.asked.length === 1, 'the question');
-      assert.match(keeper.native.asked[0].message, /Internal/);
-      await showsRows(['Clients', 'Internal', '  Acme', '  Retro Three', 'Inbox', '  Later']);
-      keeper.native.answer = true;
-      await choose('Internal', 'Delete');
+    ['deleting a folder asks nothing and moves its boards to the Inbox', async () => {
+      assert.equal(await ui(`window.keeper.remove('folder', "${folderId('Internal')}")`), true);
       await showsRows(['Clients', 'Inbox', '  Later', '  Retro Three']);
       assert.equal(saved().boards['deep='].folderId, 'inbox');
       assert.equal(saved().folders[inner], undefined);
+      assert.deepEqual(keeper.native.asked, []);
       assert.deepEqual(await ui(`[...document.querySelectorAll('#tree .folder')]
         .map((row) => row.querySelector('.count').textContent)`), ['0', '1', '0']); // Clients, Inbox, Later
+      assert.equal(await ui(`window.keeper.remove('folder', 'inbox')`), false);
     }],
 
-    ['removing the shown board asks first, leaves it and keeps it removed', async () => {
-      keeper.native.answer = false;
-      await choose('Retro Three', 'Remove from Boardkeeper');
-      await waitFor(() => keeper.native.asked.length === 3, 'the question');
-      assert.ok(state().boards['deep=']);
-      keeper.native.answer = true;
-      await choose('Retro Three', 'Remove from Boardkeeper');
+    ['removing the shown board leaves it and keeps it removed', async () => {
+      assert.equal(await ui(`window.keeper.remove('board', 'deep=')`), true);
       await waitFor(() => url() === 'https://miro.com/app/' && !keeper.view.webContents.isLoading(), 'the home page');
       await showsRows(['Clients', 'Inbox', '  Later']);
       assert.equal(saved().boards['deep='], undefined);
+      assert.equal(await ui(`window.keeper.remove('board', 'deep=')`), false);
     }],
 
     ['the tree is as it was after a restart', async () => {

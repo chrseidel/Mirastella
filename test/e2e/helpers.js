@@ -33,8 +33,8 @@ let partitions = 0;
 async function startApp(userDataDir, { officialSettings, answer = false, encryption = true, locale = 'en-US' } = {}) {
   const safeStorage = fakeSafeStorage();
   safeStorage.available = encryption;
-  // Stand-ins for the native confirmation and context menu, which would show on screen.
-  const native = { answer, asked: [], menu: null };
+  // A stand-in for the native confirmation, which would show on screen.
+  const native = { answer, asked: [] };
   const keeper = createApp({
     userDataDir,
     partition: `e2e-${++partitions}`, // no `persist:` prefix, so it lives in memory
@@ -46,7 +46,6 @@ async function startApp(userDataDir, { officialSettings, answer = false, encrypt
       native.asked.push(question);
       return native.answer;
     },
-    popupMenu: (template) => { native.menu = template; },
     handleHttps: (request) => {
       const url = new URL(request.url);
       if (url.origin !== 'https://miro.com') return html(url.pathname === '/locked' ? LOCKED_PAGE : '<title>Elsewhere</title>');

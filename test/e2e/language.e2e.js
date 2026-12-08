@@ -110,9 +110,18 @@ exports.tests = (temp) => {
     }],
 
     ['menus, dialogs, questions and the invite are German', async () => {
-      await ui('document.querySelector("#tree .board").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); null');
-      const menu = await waitFor(() => keeper.native.menu, 'a context menu');
-      assert.deepEqual(menu.map((item) => item.label), ['Aus Boardkeeper entfernen']);
+      const menu = () => ui(`[...document.querySelectorAll('#menu:not([hidden]) [role=menuitem]')]
+        .map((item) => item.textContent)`);
+      await ui('document.querySelector("#tree .board .more").click()');
+      await waitFor(async () => (await menu()).length > 0, 'the menu');
+      assert.deepEqual(await menu(), ['Verschieben nach …', 'Passwort festlegen', 'Löschen⌫']);
+      assert.equal(await attribute('#tree .board .more', 'aria-label'), 'Weitere Aktionen für Sprint Retro');
+      await ui('document.querySelector("#tree .folder .more")?.click()'); // Inbox has none
+      await ui('document.querySelector("#add").click()');
+      await waitFor(async () => (await menu())[0] === 'Neuer Ordner', 'the + menu');
+      assert.deepEqual(await menu(), ['Neuer Ordner', 'Board per Link hinzufügen']);
+      assert.equal(await attribute('#add', 'aria-label'), 'Neu');
+      await ui('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))');
 
       await click('#edit-password');
       await shows('#password-title', 'Passwort für „Sprint Retro“');
@@ -131,8 +140,17 @@ exports.tests = (temp) => {
         action: 'Löschen',
       });
 
-      const id = await ui('window.keeper.addFolder(null)');
-      assert.equal(saved().folders[id].name, 'Neuer Ordner');
+      await ui('window.keeper.remove("board", "a=")');
+      await shows('#toast .toast-text', '„Sprint Retro“ gelöscht');
+      assert.equal(await text('#toast-undo'), 'Rückgängig');
+      await ui('window.keeper.setLanguage("en")');
+      await shows('#toast .toast-text', '“Sprint Retro” deleted');
+      await ui('window.keeper.setLanguage("de")');
+      await shows('#toast-undo', 'Rückgängig');
+      await ui('window.keeper.undo()');
+      await waitFor(() => keeper.getState().boards['a='], 'the board back');
+      await keeper.openLink(BOARD);
+      await waitFor(async () => await header(keeper) === 'Eingang / Sprint Retro', 'the board again');
     }],
 
     ['an open dialog and its message follow a switch from the View menu', async () => {

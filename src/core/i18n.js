@@ -58,7 +58,6 @@ const STRINGS = {
     'button.close': 'Close',
     'button.save': 'Save',
     'button.cancel': 'Cancel',
-    'button.remove': 'Remove',
     'button.import': 'Import',
 
     'status.rejected': 'Saved password was rejected',
@@ -72,13 +71,25 @@ const STRINGS = {
 
     'invite.password': 'Password: {password}',
 
+    // The ⋯ menu of a row, and the + menu.
+    'context.more': 'More actions for {name}',
     'context.rename': 'Rename',
-    'context.remove': 'Remove from Boardkeeper',
-
-    'confirm.deleteFolder': 'Delete the folder “{name}”?',
-    'confirm.deleteFolder.detail': 'Its boards move to the Inbox. Its subfolders are deleted.',
-    'confirm.removeBoard': 'Remove “{title}” from Boardkeeper?',
-    'confirm.removeBoard.detail': 'Its saved link and password are deleted from this app. The board stays in Miro.',
+    'context.moveTo': 'Move to…',
+    'context.setPassword': 'Set password',
+    'context.delete': 'Delete',
+    'context.topLevel': 'Top level',
+    'add.menu': 'New',
+    'add.board': 'Add board by link',
+    'add.placeholder': 'Paste a Miro link or invite',
+    'add.invalid': 'Not a link to a Miro board',
+    'key.enter': 'Enter',
+    'key.escape': 'Esc',
+    'key.f2': 'F2',
+    'key.backspace': '⌫',
+    'edit.save': 'save',
+    'edit.cancel': 'cancel',
+    'toast.deleted': '“{name}” deleted',
+    'toast.undo': 'Undo',
     'confirm.deletePassword': 'Delete the saved password for “{title}”?',
     'confirm.deletePassword.detail': 'It cannot be restored. The board itself is not changed.',
 
@@ -188,7 +199,6 @@ const STRINGS = {
     'button.close': 'Schließen',
     'button.save': 'Speichern',
     'button.cancel': 'Abbrechen',
-    'button.remove': 'Entfernen',
     'button.import': 'Importieren',
 
     'status.rejected': 'Gespeichertes Passwort wurde abgelehnt',
@@ -202,13 +212,24 @@ const STRINGS = {
 
     'invite.password': 'Passwort: {password}',
 
+    'context.more': 'Weitere Aktionen für {name}',
     'context.rename': 'Umbenennen',
-    'context.remove': 'Aus Boardkeeper entfernen',
-
-    'confirm.deleteFolder': 'Ordner „{name}“ löschen?',
-    'confirm.deleteFolder.detail': 'Die Boards darin werden in den Eingang verschoben. Unterordner werden gelöscht.',
-    'confirm.removeBoard': '„{title}“ aus Boardkeeper entfernen?',
-    'confirm.removeBoard.detail': 'Der gespeicherte Link und das Passwort werden aus dieser App gelöscht. Das Board bleibt in Miro erhalten.',
+    'context.moveTo': 'Verschieben nach …',
+    'context.setPassword': 'Passwort festlegen',
+    'context.delete': 'Löschen',
+    'context.topLevel': 'Oberste Ebene',
+    'add.menu': 'Neu',
+    'add.board': 'Board per Link hinzufügen',
+    'add.placeholder': 'Miro-Link oder Einladung einfügen',
+    'add.invalid': 'Kein Link zu einem Miro-Board',
+    'key.enter': 'Enter',
+    'key.escape': 'Esc',
+    'key.f2': 'F2',
+    'key.backspace': '⌫',
+    'edit.save': 'speichern',
+    'edit.cancel': 'abbrechen',
+    'toast.deleted': '„{name}“ gelöscht',
+    'toast.undo': 'Rückgängig',
     'confirm.deletePassword': 'Gespeichertes Passwort für „{title}“ löschen?',
     'confirm.deletePassword.detail': 'Es kann nicht wiederhergestellt werden. Das Board selbst bleibt unverändert.',
 

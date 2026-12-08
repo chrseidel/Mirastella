@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createLibrary, recordBoard, addFolder, setFavorite, move } = require('../../src/core/library');
+const { createLibrary, recordBoard, addFolder, move } = require('../../src/core/library');
 const { treeRows: rowsIn, initials } = require('../../src/ui/tree');
 const { createT } = require('../../src/core/i18n');
 
@@ -60,7 +60,7 @@ test('without boards in memory there is no Recent section; unknown ids are left 
 
 test('there is no favorites section; the stored flag stays', () => {
   const { s } = demo();
-  setFavorite(s, 'retro', true);
+  s.boards.retro.favorite = true;
   const rows = treeRows(s);
   assert.equal(rows.filter((row) => row.id === 'retro').length, 1);
   assert.ok(rows.every((row) => row.kind !== 'heading' && !/favorite/i.test(row.label)));

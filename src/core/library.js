@@ -192,11 +192,6 @@ function restore(state, undo) {
   if (undo?.kind === 'board') restoreBoard(state, undo);
 }
 
-function setFavorite(state, id, on) {
-  if (!Object.hasOwn(state.boards, id)) return;
-  state.boards[id].favorite = Boolean(on);
-}
-
 // Expands every folder above the board and returns them, root first.
 function revealBoard(state, id) {
   if (!Object.hasOwn(state.boards, id)) return [];
@@ -232,6 +227,6 @@ function searchBoards(state, query) {
 
 module.exports = {
   MIN_SIDEBAR, MAX_SIDEBAR, createLibrary, children, countBoards, recordBoard, addFolder, renameFolder,
-  deleteFolder, move, removeBoard, restore, setFavorite, revealBoard, searchBoards, folderPath,
+  deleteFolder, move, removeBoard, restore, revealBoard, searchBoards, folderPath,
   setSidebar, setLanguage, setTheme,
 };

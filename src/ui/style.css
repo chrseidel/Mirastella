@@ -245,6 +245,7 @@ body:not(.collapsed) #rail {
 }
 
 .tree-area {
+  position: relative; /* holds the drop line */
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -357,10 +358,200 @@ mark {
   border-radius: 2px;
 }
 
-.row.drop,
-#tree.drop {
+/* ⋯ at the right end of a row, over its signals: on hover, on focus and while its menu is open. */
+.more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  translate: 0 -50%;
+  visibility: hidden;
+}
+
+.more:hover {
+  color: var(--text);
+  background: var(--row-selected);
+}
+
+.row:is(:hover, :focus, .menu-open) > .more {
+  visibility: visible;
+}
+
+.row:has(> .more):is(:hover, :focus, .menu-open) > .signals {
+  visibility: hidden;
+}
+
+/* Drag and drop (src/ui/dnd.js). */
+body.tree-dragging,
+body.tree-dragging .row {
+  cursor: grabbing;
+}
+
+body.tree-dragging .row:hover {
+  background: none;
+}
+
+body.tree-dragging .row.active {
+  background: var(--row-selected);
+}
+
+body.tree-dragging .more {
+  visibility: hidden;
+}
+
+.row.dragging {
+  opacity: 0.35;
+}
+
+.row.drop-into {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+.drop-line {
+  position: absolute;
+  z-index: 2;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.drop-line::before { /* the circle at its start */
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -7px;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  background: var(--nav-bg);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+
+.drop-line[hidden] {
+  display: none;
+}
+
+.drag-preview {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: 6px;
+  height: var(--row-height);
+  box-sizing: border-box;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+
+.drag-preview .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The field for a new folder or board, and the hint below it. */
+.row.draft:hover {
+  background: none;
+}
+
+.edit-hint {
+  padding: 0 8px 6px calc(28px + var(--depth, 0) * var(--indent));
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edit-hint kbd {
+  font: 500 11px/1 var(--font-mono);
+  color: var(--text);
+}
+
+.row.draft:has(input[aria-invalid="true"]) + .edit-hint {
+  color: var(--danger);
+}
+
+/* The ⋯ and + menus (src/ui/menu.js), always inside the sidebar. */
+.menu {
+  position: absolute;
+  z-index: 10;
+  box-sizing: border-box;
+  min-width: 168px;
+  padding: 4px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 28px;
+  padding: 0 8px 0 calc(8px + var(--depth, 0) * 12px);
+  white-space: nowrap;
+  border-radius: 4px;
+  outline: none;
+}
+
+.menu-item:focus {
+  background: var(--row-hover);
+}
+
+.menu-item[aria-disabled="true"] {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.menu-item.danger {
+  color: var(--danger);
+}
+
+.menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-key {
+  font: 400 11px/1 var(--font-mono);
+  color: var(--text-muted);
+}
+
+.menu-item.danger .menu-key {
+  color: inherit;
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
 }
 
 .folder {
@@ -390,7 +581,8 @@ mark {
   text-overflow: ellipsis;
 }
 
-.rename {
+.rename,
+.add-link {
   flex: 1;
   min-width: 0;
   height: 22px;
@@ -484,6 +676,7 @@ body:not(.loading) #loading-bar {
 
 /* The footer: the legend of the two signals, the language and the theme. */
 footer {
+  position: relative; /* the toast stands on it */
   flex: none;
   display: flex;
   align-items: center;
@@ -528,6 +721,57 @@ footer {
 footer .icon-button {
   width: 24px;
   height: 24px;
+}
+
+/* The undo toast (src/ui/toast.js), just above the footer, as wide as the sidebar allows. */
+.toast {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  left: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 4px 4px 4px 12px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast-text { /* two lines at most: a long name is cut off there */
+  flex: 1;
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.toast-undo {
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  font-weight: 500;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-row);
+}
+
+.toast-undo:hover {
+  background: var(--row-hover);
 }
 
 /* Top bar */

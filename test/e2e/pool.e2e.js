@@ -135,12 +135,11 @@ exports.tests = (temp) => {
     }],
 
     ['removing a board destroys its view, shown or hidden', async () => {
-      keeper.native.answer = true;
-      await ui('window.keeper.removeBoard("d=")');
+      await ui('window.keeper.remove("board", "d=")');
       await gone('d=');
       assert.equal(board('d='), undefined);
       contents['b='] = shown();
-      await ui('window.keeper.removeBoard("b=")');
+      await ui('window.keeper.remove("board", "b=")');
       await gone('b=');
       await settled(HOME);
       assert.equal(board('b='), undefined);

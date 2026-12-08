@@ -403,8 +403,7 @@ exports.tests = (temp) => {
       await waitFor(async () => await ui(`${row('locked=')}.querySelector('.lock .icon-lock') !== null`), 'a closed lock');
       await unlock();
       await waitFor(async () => same(await ui('window.lastFrame.unlocked'), ['locked=']), 'unlocked again');
-      keeper.native.answer = true;
-      await ui('window.keeper.removeBoard("locked=")');
+      await ui('window.keeper.remove("board", "locked=")');
       await waitFor(async () => same(await ui('window.lastFrame.unlocked'), []), 'forgotten with the board');
       await close(keeper);
     }],

@@ -10,26 +10,34 @@ const PROMPT_KINDS = new Set(['shown', 'typed', 'ready']);
 const MAX_TYPED = 1024; // longer is no password
 
 // The library as the UI may see it: whether a link or password exists, never its value.
-// `language` is the one in use, also while the library names none.
-function toUiState(state, language) {
+// `language` is the one in use, also while the library names none. `toast` is `{text, undo: true}` or null.
+function toUiState(state, language, toast = null) {
   const boards = Object.fromEntries(Object.entries(state.boards).map(([id, { link, secret, ...board }]) => (
     [id, { ...board, hasLink: Boolean(link), hasPassword: Boolean(secret) }]
   )));
-  return { ...state, boards, language };
+  return { ...state, boards, language, toast };
 }
 
-// What the sidebar can do to the library. `commit` saves it and tells the UI.
-function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard, t }) {
-  const has = (map, id) => Object.hasOwn(getState()[map], id);
-  const changing = (change) => (...args) => {
-    change(getState(), ...args);
-    commit();
-  };
+const TOAST_MS = 6000; // how long a deletion can be undone
 
-  // Returns the new folder's id; `parentId` null is the root.
-  function addFolder(parentId) {
+// What the sidebar can do to the library. `commit` saves it and tells the UI; `notify` only tells.
+function libraryActions({ getState, commit, notify, dropBoard, t }) {
+  const has = (map, id) => typeof id === 'string' && Object.hasOwn(getState()[map], id);
+  // The last deletion, while its toast shows: what `library.restore` takes, and the toast's timer.
+  // A newer deletion replaces it, so Undo restores only what the toast names.
+  let undoing = null;
+
+  function forget() {
+    clearTimeout(undoing?.timer);
+    undoing = null;
+  }
+
+  // Returns the new folder's id, or null for a blank name. `parentId` null (or unknown) is the root.
+  function addFolder(parentId, name = t('folder.new')) {
+    const trimmed = typeof name === 'string' ? name.trim() : '';
+    if (!trimmed) return null;
     const state = getState();
-    const id = library.addFolder(state, t('folder.new'), parentId);
+    const id = library.addFolder(state, trimmed, parentId ?? null);
     state.expanded = [...new Set([...state.expanded, ...library.folderPath(state, state.folders[id].parentId)])];
     commit();
     return id;
@@ -42,67 +50,60 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard, 
     commit();
   }
 
-  async function deleteFolder(id) {
-    if (id === 'inbox' || !has('folders', id)) return;
-    const sure = await confirm({
-      message: t('confirm.deleteFolder', { name: getState().folders[id].name }),
-      detail: t('confirm.deleteFolder.detail'),
-      action: t('button.delete'),
-    });
-    if (sure) changing(library.deleteFolder)(id);
+  // `item` is `{kind, id}`; see `library.move`. False when it cannot go there.
+  function move(item, parentId, before = null) {
+    const moved = library.move(getState(), item, parentId, before);
+    if (moved) commit();
+    return moved;
   }
 
-  async function removeBoard(id) {
-    if (!has('boards', id)) return;
-    const sure = await confirm({
-      message: t('confirm.removeBoard', { title: boardTitle(t, getState().boards[id]) }),
-      detail: t('confirm.removeBoard.detail'),
-      action: t('button.remove'),
-    });
-    if (!sure) return;
-    changing(library.removeBoard)(id);
-    await dropBoard(id); // its page would add the board again
+  // Deletes at once; the toast offers Undo for six seconds. A folder's boards go to the Inbox.
+  // False when there is nothing to delete (the Inbox cannot be).
+  async function remove(kind, id) {
+    const state = getState();
+    let undo = null;
+    if (kind === 'folder' && id !== 'inbox' && has('folders', id)) undo = library.deleteFolder(state, id);
+    if (kind === 'board' && has('boards', id)) undo = library.removeBoard(state, id);
+    if (!undo) return false;
+    forget();
+    const timer = setTimeout(() => {
+      undoing = null;
+      notify();
+    }, TOAST_MS);
+    undoing = { undo, timer };
+    commit();
+    if (kind === 'board') await dropBoard(id); // its page would add the board again
+    return true;
   }
 
-  // To the end of another folder. A drop on the folder it is already in changes nothing.
-  const moveInto = (kind, map, parentKey) => changing((state, id, parentId) => {
-    if (Object.hasOwn(state[map], id) && state[map][id][parentKey] === parentId) return;
-    library.move(state, { kind, id }, parentId, null);
-  });
+  // Restores what the shown toast names, password included. False when there is no toast.
+  function undo() {
+    if (!undoing) return false;
+    const { undo: value } = undoing;
+    forget();
+    library.restore(getState(), value);
+    commit();
+    return true;
+  }
 
-  const toggleFolder = changing((state, id) => {
-    if (!Object.hasOwn(state.folders, id)) return;
+  // Its text follows the language; the name is as it was deleted.
+  function toast() {
+    if (!undoing) return null;
+    const { undo: value } = undoing;
+    const name = value.kind === 'folder' ? value.folders[0].name : boardTitle(t, value.board);
+    return { text: t('toast.deleted', { name }), undo: true };
+  }
+
+  const toggleFolder = (id) => {
+    const state = getState();
+    if (!has('folders', id)) return;
     state.expanded = state.expanded.includes(id)
       ? state.expanded.filter((other) => other !== id)
       : [...state.expanded, id];
-  });
-
-  const rename = (id) => win.webContents.send('rename', id);
-  const newFolderItem = (parentId) => ({ label: t('folder.new'), click: () => rename(addFolder(parentId)) });
-
-  // `kind` is 'folder', 'board' or 'root' (the empty space).
-  function showMenu(kind, id) {
-    if (kind === 'root') return popupMenu([newFolderItem(null)]);
-    if (kind === 'folder' && has('folders', id)) {
-      const own = id === 'inbox' ? [] : [
-        { label: t('context.rename'), click: () => rename(id) },
-        { label: t('button.delete'), click: () => deleteFolder(id) },
-      ];
-      return popupMenu([newFolderItem(id), ...own]);
-    }
-    if (kind === 'board' && has('boards', id)) return popupMenu([{ label: t('context.remove'), click: () => removeBoard(id) }]);
-  }
-
-  return {
-    addFolder,
-    renameFolder,
-    deleteFolder,
-    moveFolder: moveInto('folder', 'folders', 'parentId'),
-    moveBoard: moveInto('board', 'boards', 'folderId'),
-    removeBoard,
-    toggleFolder,
-    showMenu,
+    commit();
   };
+
+  return { addFolder, renameFolder, move, remove, undo, toggleFolder, toast, dispose: forget };
 }
 
 // Passwords and invites. A plain password leaves only through `revealPassword` and the clipboard,
@@ -191,15 +192,17 @@ function promptListener({ isView, onPrompt }) {
 }
 
 function registerIpc({
-  openBoard, openLink, back, forward, overlay, setSidebar, setLanguage, setTheme, getLanguage, answerOffer, isView,
-  onPrompt, ...context
+  openBoard, openLink, addBoard, back, forward, overlay, setSidebar, setLanguage, setTheme, getLanguage, answerOffer,
+  isView, onPrompt, ...context
 }) {
   const { win, getState, home } = context;
-  const uiState = () => toUiState(getState(), getLanguage());
+  const { toast, dispose: forgetUndo, ...organise } = libraryActions(context);
+  const uiState = () => toUiState(getState(), getLanguage(), toast());
   const secrets = secretActions(context);
   const handlers = {
-    getState: uiState, openBoard, openLink, home, back, forward, overlay, setSidebar, setLanguage, setTheme, answerOffer,
-    ...libraryActions(context),
+    getState: uiState, openBoard, openLink, addBoard, home, back, forward, overlay, setSidebar, setLanguage, setTheme,
+    answerOffer,
+    ...organise,
     revealPassword: secrets.revealPassword,
     copyPassword: secrets.copyPassword,
     copyInvite: secrets.copyInvite,
@@ -220,6 +223,7 @@ function registerIpc({
     uiState,
     setPassword: secrets.setPassword,
     dispose: () => {
+      forgetUndo();
       for (const name of Object.keys(handlers)) ipcMain.removeHandler(`keeper:${name}`);
       ipcMain.removeListener(PROMPT_CHANNEL, prompt);
     },

@@ -1,8 +1,9 @@
 // `npm run shots`: pictures of the app with invented demo data (the concept's tree), offline, in a
 // hidden window on a temporary directory. Writes PNGs to dist/shots/: light and dark, German and
 // English, sidebar open and collapsed, at 1440x900 and at the minimum width, with five boards in
-// memory as in figure 1 (Roadmap 2027 unlocked); then search results, a locked board and a board
-// that is loading.
+// memory as in figure 1 (Roadmap 2027 unlocked); then search results, organising as in figure 3
+// (a row's menu, a drag in progress, a new folder in its row, the undo toast), a locked board and a
+// board that is loading.
 // The traffic lights are native and never in a capture: grey stand-ins mark where they are.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -194,7 +195,6 @@ async function main() {
     safeStorage: fakeSafeStorage,
     locale: 'de-DE',
     confirm: async () => false,
-    popupMenu: () => {},
     handleHttps: (request) => {
       const match = /^\/app\/board\/([^/]+)\/$/.exec(new URL(request.url).pathname);
       const title = match && titles.get(decodeURIComponent(match[1]));
@@ -286,6 +286,64 @@ async function main() {
       input.dispatchEvent(new Event('input')); input.blur(); } null`);
     written.push(`de-${theme}-search-1440.png`);
   }
+  // Organising, as in figure 3. Pointer events go in as input, so that the drag is the real one.
+  const rowOf = (title) => `[...document.querySelectorAll('#tree .row')]
+    .find((row) => row.querySelector('.label')?.textContent === ${JSON.stringify(title)})`;
+  const rectOf = (selector) => ui(`(${selector}).getBoundingClientRect().toJSON()`);
+  const send = (event) => keeper.win.webContents.sendInputEvent(event);
+  const shoot = async (name) => {
+    await pause(400);
+    fs.writeFileSync(path.join(OUT, name), await compose(painter, keeper));
+    written.push(name);
+  };
+  for (const theme of ['dark', 'light']) {
+    for (const width of [1440, minWidth]) {
+      keeper.win.setContentSize(width, HEIGHT);
+      await ui(`window.keeper.setTheme('${theme}')`);
+      await waitFor(async () => await ui(`innerWidth === ${width}`), 'the width');
+      // The menu of a row, opened from its ⋯.
+      await ui(`${rowOf('User Journey Onboarding')}.querySelector('.more').click(); null`);
+      await waitFor(() => ui('Boolean(document.querySelector("#menu:not([hidden])"))'), 'the menu');
+      await shoot(`de-${theme}-menu-${width}.png`);
+      await ui('document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); null');
+    }
+    keeper.win.setContentSize(1440, HEIGHT);
+    await waitFor(async () => await ui('innerWidth === 1440'), 'the width');
+
+    // A drag: Brainstorm Namensfindung held between Kick-off and Retro Sprint 48, then over a folder.
+    const from = await rectOf(rowOf('Brainstorm Namensfindung'));
+    const to = await rectOf(rowOf('Retro Sprint 48'));
+    const folder = await rectOf(rowOf('Produkt'));
+    const x = Math.round(from.left + 60);
+    const at = (y) => ({ x, y: Math.round(y), button: 'left', modifiers: ['leftButtonDown'] });
+    send({ type: 'mouseMove', x, y: Math.round(from.top + 15) });
+    send({ type: 'mouseDown', ...at(from.top + 15), clickCount: 1 });
+    send({ type: 'mouseMove', ...at(from.top + 8) });
+    send({ type: 'mouseMove', ...at(to.top + 5) });
+    await waitFor(() => ui('Boolean(document.querySelector(".drop-line:not([hidden])"))'), 'the drop line');
+    await shoot(`de-${theme}-drag-1440.png`);
+    send({ type: 'mouseMove', ...at(folder.top + folder.height / 2) });
+    await waitFor(() => ui('Boolean(document.querySelector(".row.drop-into"))'), 'the folder outlined');
+    await shoot(`de-${theme}-drag-folder-1440.png`);
+    send({ type: 'keyDown', keyCode: 'Escape' }); // cancels: nothing moves
+    send({ type: 'mouseUp', x, y: Math.round(folder.top + folder.height / 2), button: 'left', clickCount: 1 });
+
+    // A new folder, named in its row.
+    await ui('document.querySelector("#add").click(); null');
+    await waitFor(() => ui('Boolean(document.querySelector("#menu:not([hidden])"))'), 'the + menu');
+    await shoot(`de-${theme}-add-1440.png`);
+    await ui(`[...document.querySelectorAll('#menu [role=menuitem]')][0].click(); null`);
+    await waitFor(() => ui('Boolean(document.querySelector("input.rename"))'), 'the field');
+    await shoot(`de-${theme}-new-folder-1440.png`);
+    await ui(`document.querySelector('input.rename').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); null`);
+
+    // Deleted at once, with Undo for six seconds.
+    await ui(`window.keeper.remove('board', ${JSON.stringify(ids.get('Q3 Planung'))})`);
+    await waitFor(() => ui('!document.querySelector("#toast").hidden'), 'the toast');
+    await shoot(`de-${theme}-toast-1440.png`);
+    await ui('window.keeper.undo()');
+  }
+
   // A protected board that is not unlocked, as in figure 2 (the card in the board area comes later).
   await ui("window.keeper.setTheme('dark')");
   await keeper.openBoard(ids.get('Stakeholder-Map'));

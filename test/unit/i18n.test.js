@@ -45,7 +45,7 @@ test('the Inbox and an untitled board are shown translated, other names as store
 });
 
 test('every key the sources name exists', () => {
-  const used = ['ui/app.js', 'ui/tree.js', 'main/main.js', 'main/ipc.js', 'main/menu.js', 'core/urls.js', 'core/i18n.js']
+  const used = ['ui/app.js', 'ui/tree.js', 'ui/menu.js', 'ui/dnd.js', 'ui/toast.js', 'main/main.js', 'main/ipc.js', 'main/menu.js', 'core/urls.js', 'core/i18n.js']
     .flatMap((file) => [...source(file).matchAll(/(?:\bt\(|showStatus\(|showPasswordStatus\()'([\w.]+)'/g)])
     .concat([...source('ui/index.html').matchAll(/data-i18n(?:-\w+)?="([^"]*)"/g)])
     .map((match) => match[1]);
@@ -61,12 +61,12 @@ test('the page holds no text of its own', () => {
   assert.doesNotMatch(source('ui/style.css'), /content:\s*['"][^'"]*\p{L}/u);
 });
 
-test('the German details are whole sentences, and the import detail fits one board or many', () => {
+test('the German texts use German quotes and ellipses, and the import detail fits one board or many', () => {
   const de = createT('de');
-  assert.equal(de('confirm.removeBoard.detail'),
-    'Der gespeicherte Link und das Passwort werden aus dieser App gelöscht. Das Board bleibt in Miro erhalten.');
-  assert.equal(de('confirm.deleteFolder.detail'),
-    'Die Boards darin werden in den Eingang verschoben. Unterordner werden gelöscht.');
+  assert.equal(de('toast.deleted', { name: 'Retro' }), '„Retro“ gelöscht');
+  assert.equal(de('context.moveTo'), 'Verschieben nach …');
+  assert.equal(createT('en')('toast.deleted', { name: 'Retro' }), '“Retro” deleted');
+  for (const key of ['confirm.removeBoard', 'confirm.deleteFolder', 'context.remove']) assert.ok(!Object.hasOwn(STRINGS.en, key), key);
   assert.equal(de('import.detail', { folder: 'F' }),
     'Der Import landet in einem Ordner namens „F“. Die Miro-App wird nicht verändert.');
   assert.equal(createT('en')('import.detail', { folder: 'F' }),

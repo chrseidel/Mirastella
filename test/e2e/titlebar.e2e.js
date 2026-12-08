@@ -102,7 +102,7 @@ exports.tests = (temp) => {
       assert.equal(await region('aside .titlebar'), 'drag');
       assert.equal(await region('header'), 'drag');
       for (const selector of ['#back', '#forward', '#toggle-sidebar', '#copy-invite', '#edit-password',
-        '#save-offer-save', '#save-offer-dismiss', '#search', '#new-folder', '#resizer', '#password', '#status']) {
+        '#save-offer-save', '#save-offer-dismiss', '#search', '#add', '#resizer', '#password', '#status']) {
         assert.equal(await region(selector), 'no-drag', selector);
       }
     }],
@@ -226,8 +226,8 @@ exports.tests = (temp) => {
     }],
 
     ['a removed board drops out of the history', async () => {
-      keeper.native.answer = true; // history is a, b, c; shown is b
-      await ui('window.keeper.removeBoard("b=")');
+      // history is a, b, c; shown is b
+      await ui('window.keeper.remove("board", "b=")');
       await waitFor(async () => !keeper.getState().boards['b='] && await header(keeper) === '', 'home');
       await arrowsAre(true, true);
       await click('back');
@@ -235,7 +235,7 @@ exports.tests = (temp) => {
       await arrowsAre(false, true);
       await click('forward');
       await waitFor(() => keeper.getState().lastBoardId === 'c=', 'board c');
-      await ui('window.keeper.removeBoard("a=")'); // hidden
+      await ui('window.keeper.remove("board", "a=")'); // hidden
       await arrowsAre(false, false);
       await close(keeper);
     }],
