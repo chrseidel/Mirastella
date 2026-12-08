@@ -141,7 +141,7 @@ exports.tests = (temp) => {
     }],
 
     ['View > Toggle Sidebar does the same, also in the middle of a drag', async () => {
-      assert.equal(toggleItem().accelerator, 'CmdOrCtrl+B');
+      assert.equal(toggleItem().accelerator, 'Shift+CmdOrCtrl+B');
       await grab();
       toggleItem().click();
       await viewStartsAt(0);

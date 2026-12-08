@@ -223,7 +223,7 @@ function createApp({
       label: 'View',
       submenu: [{
         label: 'Toggle Sidebar',
-        accelerator: 'CmdOrCtrl+B',
+        accelerator: 'Shift+CmdOrCtrl+B', // plain ⌘B is bold in Miro
         click: () => changeSidebar({ collapsed: !state.sidebarCollapsed }),
       }],
     },
