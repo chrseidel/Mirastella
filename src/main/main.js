@@ -125,7 +125,10 @@ function createApp({
       show,
       offscreen,
       onPage: (url, title) => pageChanged(view, url, title),
-      onBroken: () => pool.discard(view),
+      onBroken: () => {
+        pool.discard(view);
+        notify(); // Recent, the dots and ⌃n follow the pool
+      },
       onLoading: (on) => {
         if (on) busy.add(view);
         else busy.delete(view);
@@ -243,10 +246,11 @@ function createApp({
       if (kept && moved) history.visit(parsed?.boardId ?? null);
       return track(url, title);
     }
-    if (!kept || !parsed) return;
+    // The pool may have changed even when nothing is recorded: Recent, the dots and ⌃n follow it.
+    if (!kept || !parsed) return notify();
     const { boardId, shareLink } = parsed;
     // A title alone never adds a board: the page of a removed one may still be closing.
-    if (title !== null && !Object.hasOwn(state.boards, boardId)) return;
+    if (title !== null && !Object.hasOwn(state.boards, boardId)) return notify();
     recordBoard(state, { id: boardId, title: title && cleanTitle(title) });
     if (shareLink && title === null) keepLink(boardId, shareLink);
     commit();
@@ -289,8 +293,9 @@ function createApp({
       }
       return answerPrompt(view, entry, boardId, entry.flow.boardReady(boardId));
     }
-    // A board that asks for a password is protected, whether or not one is saved.
+    // A board that asks for a password is protected, whether or not one is saved, and locked again.
     entry.prompted = boardId;
+    if (unlocked.delete(boardId)) notify();
     const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : null;
     if (board && !board.protected) {
       board.protected = true;
@@ -464,6 +469,7 @@ function createApp({
   // A removed board's page would add it again. Its view goes; the shown one makes way for home first.
   async function dropBoard(boardId) {
     history.remove(boardId);
+    unlocked.delete(boardId);
     const { shown } = pool;
     const shownBoard = shown && (pool.keyOf(shown) ?? parseBoardUrl(shown.webContents.getURL())?.boardId);
     const leaving = shownBoard === boardId ? home() : null;

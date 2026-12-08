@@ -26,7 +26,7 @@ function miroSession({ partition, handleHttps }) {
 
 // `onPage(url, title)` reports what the view shows; the title is null until the page sets one.
 // `onBroken()` reports a crashed renderer or a failed load: the view is no use any more.
-// `onLoading(busy)` reports when the page starts and stops loading.
+// `onLoading(busy)` reports when the page (its main frame) starts and stops loading.
 // Returns the view and `release()`, which removes the listeners and closes the page.
 // `offscreen` is for `npm run shots` only.
 function createMiroView({ session: ses, show, onPage, onBroken, onLoading = () => {}, offscreen = false }) {
@@ -67,7 +67,10 @@ function createMiroView({ session: ses, show, onPage, onBroken, onLoading = () =
   on('page-title-updated', (_event, title, explicitSet) => {
     if (explicitSet) onPage(contents.getURL(), title);
   });
-  on('did-start-loading', () => onLoading(true));
+  // Only the page itself: a frame loading inside a board is no loading board.
+  on('did-start-loading', () => {
+    if (contents.isLoadingMainFrame()) onLoading(true);
+  });
   on('did-stop-loading', () => onLoading(false));
   on('render-process-gone', () => onBroken());
   on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {

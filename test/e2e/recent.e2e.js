@@ -333,5 +333,80 @@ exports.tests = (temp) => {
       assert.equal(await ui(`${row('locked=')}.querySelector('.lock .icon-lock') !== null`), true);
       await close(keeper);
     }],
+
+    // A fresh app: the pool changing by itself must reach Recent, the dots and ⌃n.
+    ['a crashed board leaves Recent and its dot at once; the shown one loses "In memory"', async () => {
+      const other = path.join(temp, 'recent-pool');
+      const state = createLibrary();
+      for (const id of ['a=', 'b=', 'c=', 'locked=']) recordBoard(state, { id, title: TITLES[id] ?? id });
+      state.expanded = ['inbox'];
+      fs.mkdirSync(other, { recursive: true });
+      store.save(path.join(other, 'library.json'), state);
+      keeper = await startApp(other);
+      await ui('window.lastFrame = null; window.keeper.onState((s, id, p, frame) => { window.lastFrame = frame; }); null');
+      await open('a=');
+      await open('b=');
+      await shows(recentIds, ['b=', 'a='], 'Recent');
+      const crashed = keeper.views().find((view) => keeper.boardOf(view.webContents) === 'a=').webContents;
+      crashed.forcefullyCrashRenderer();
+      await shows(recentIds, ['b='], 'Recent without the crashed board');
+      assert.deepEqual(await dotted(), ['b=']);
+      keeper.view.webContents.forcefullyCrashRenderer();
+      await shows(recentIds, [], 'Recent without the shown crashed board');
+      assert.equal(await ui('document.querySelector("#board-state").textContent'), '');
+      assert.equal(await ui('document.body.classList.contains("loading")'), false);
+      menuItem('Recent Board 1').click(); // nothing in memory: nothing happens
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(keeper.views().filter((view) => !view.webContents.isDestroyed()).length >= 1, true);
+    }],
+
+    ['a hidden board whose page goes to Miro home leaves Recent', async () => {
+      await open('a=');
+      await open('c=');
+      await shows(recentIds, ['c=', 'a='], 'Recent');
+      const hidden = keeper.views().find((view) => keeper.boardOf(view.webContents) === 'a=').webContents;
+      await inPage(hidden, 'history.pushState({}, "", "/app/")');
+      await shows(recentIds, ['c='], 'Recent without the board that went home');
+      assert.deepEqual(await dotted(), ['c=']);
+      assert.deepEqual(await ui('window.lastFrame.recent'), ['c=']);
+    }],
+
+    ['a frame loading inside a board is no "loading"', async () => {
+      await ui(`window.sawLoading = false;
+        new MutationObserver(() => {
+          if (document.body.classList.contains('loading') || document.querySelector('.row .loading-bar')) window.sawLoading = true;
+        }).observe(document.body, { attributes: true, childList: true, subtree: true }); null`);
+      await inPage(keeper.view.webContents, `{
+        const frame = document.createElement('iframe');
+        frame.src = 'https://miro.com/app/board/slowframe=/';
+        document.body.append(frame);
+      } null`);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      assert.equal(await ui('window.lastFrame.loading'), null);
+      assert.equal(await ui('window.sawLoading'), false);
+    }],
+
+    ['a board is no longer unlocked once Miro asks again or once it is removed', async () => {
+      const unlock = () => inPage(keeper.view.webContents, `{
+        document.querySelector('[data-testid="rtb-password-access-input__input"]').value = 'open sesame';
+        document.querySelector('[data-testid="rtb-password-access-input__set-btn"]').click();
+      } null`);
+      const prompt = () => waitFor(() => inPage(keeper.view.webContents,
+        'Boolean(document.querySelector("[data-testid=rtb-password-access-input__input]"))'), 'the prompt');
+      await ui('window.keeper.openBoard("locked=")');
+      await prompt();
+      await unlock();
+      await waitFor(async () => same(await ui('window.lastFrame.unlocked'), ['locked=']), 'unlocked');
+      keeper.view.webContents.reload();
+      await prompt();
+      await waitFor(async () => same(await ui('window.lastFrame.unlocked'), []), 'locked again');
+      await waitFor(async () => await ui(`${row('locked=')}.querySelector('.lock .icon-lock') !== null`), 'a closed lock');
+      await unlock();
+      await waitFor(async () => same(await ui('window.lastFrame.unlocked'), ['locked=']), 'unlocked again');
+      keeper.native.answer = true;
+      await ui('window.keeper.removeBoard("locked=")');
+      await waitFor(async () => same(await ui('window.lastFrame.unlocked'), []), 'forgotten with the board');
+      await close(keeper);
+    }],
   ];
 };
