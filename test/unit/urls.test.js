@@ -23,6 +23,15 @@ test('titles', () => {
   for (const t of ['Miro', '', 'Sign in | Miro | The Visual Workspace for Innovation'])
     assert.equal(cleanTitle(t), null);
 });
+test('generic Miro page titles are rejected', () => {
+  for (const t of ['Sign in | The Visual Workspace for Innovation', 'Miro | The Visual Workspace for Innovation',
+    'Miro | Online Whiteboard for Visual Collaboration', 'Sign up, Visual Workspace for Innovation'])
+    assert.equal(cleanTitle(t), null, t);
+});
+test('board titles resembling generic ones survive', () => {
+  assert.equal(cleanTitle('Sign up flow'), 'Sign up flow');
+  assert.equal(cleanTitle('Q3 | Miro rollout - Miro'), 'Q3 | Miro rollout');
+});
 test('board URL is built from an id and parses back to it', () => {
   assert.equal(boardUrl('uXjVabc123='), 'https://miro.com/app/board/uXjVabc123=/');
   assert.equal(parseBoardUrl(boardUrl('uXjVabc123=')).boardId, 'uXjVabc123=');

@@ -1,6 +1,8 @@
 const MIRO_ORIGIN = 'https://miro.com';
 const BOARD_PATH = /^\/app\/board\/([^/]+)\/?$/;
 const TITLE_SUFFIX = /(, Visual Workspace for Innovation| - Miro)$/;
+// A generic page title starts with one of these, or has a segment that is just "Miro".
+const GENERIC_TITLE = /^(Miro|Sign in|Sign up|Log in)( \||$)|\| Miro( \||$)/;
 
 function isMiroOrigin(url) {
   try {
@@ -32,7 +34,7 @@ function boardUrl(boardId) {
 // Returns null for generic Miro pages (home, sign-in), which name no board.
 function cleanTitle(pageTitle) {
   const title = pageTitle.trim().replace(TITLE_SUFFIX, '').trim();
-  if (title === '' || title === 'Miro' || /\| Miro\b/.test(title)) return null;
+  if (title === '' || GENERIC_TITLE.test(title)) return null;
   return title;
 }
 
