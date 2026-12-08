@@ -1,7 +1,7 @@
 // The library on disk. Links and secrets arrive here already sealed by the vault.
 const fs = require('node:fs');
 const path = require('node:path');
-const { createLibrary } = require('./library');
+const { createLibrary, setSidebar } = require('./library');
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -27,6 +27,12 @@ function isLibrary(state) {
 // Fills in what can be restored without losing anything.
 function repair(parsed) {
   const state = { ...createLibrary(), ...parsed };
+  // Starting from the defaults, only values of the right type are taken over.
+  const { sidebarWidth: width, sidebarCollapsed: collapsed } = state;
+  const defaults = createLibrary();
+  state.sidebarWidth = defaults.sidebarWidth;
+  state.sidebarCollapsed = defaults.sidebarCollapsed;
+  setSidebar(state, { width, collapsed });
   if (!Array.isArray(state.expanded)) state.expanded = [];
   for (const board of Object.values(state.boards)) {
     if (!Object.hasOwn(state.folders, board.folderId)) board.folderId = 'inbox';

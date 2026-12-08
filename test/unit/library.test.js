@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   createLibrary, recordBoard, addFolder, renameFolder, deleteFolder, moveFolder,
-  moveBoard, removeBoard, setFavorite, revealBoard, searchBoards,
+  moveBoard, removeBoard, setFavorite, revealBoard, searchBoards, setSidebar,
 } = require('../../src/core/library.js');
 
 test('new library holds only the Inbox', () => {
@@ -13,6 +13,8 @@ test('new library holds only the Inbox', () => {
     expanded: [],
     lastBoardId: null,
     importOffered: false,
+    sidebarWidth: 280,
+    sidebarCollapsed: false,
   });
 });
 test('new board lands in Inbox; revisiting keeps its place, title and link', () => {
@@ -111,4 +113,23 @@ test('reveal and search', () => {
   assert.deepEqual(s.expanded, [a, b]);
   assert.deepEqual(revealBoard(s, 'gone'), []);
   assert.deepEqual(searchBoards(s, 'ret').map((board) => board.id), ['x', 'y']);
+});
+test('the sidebar width is kept between 200 and 480, in whole pixels', () => {
+  const s = createLibrary();
+  for (const [width, kept] of [[300, 300], [200, 200], [480, 480], [199, 200], [-5, 200], [481, 480], [Infinity, 480], [320.6, 321]]) {
+    setSidebar(s, {width});
+    assert.equal(s.sidebarWidth, kept, `${width}`);
+  }
+});
+test('the sidebar takes only the values given, and only of the right type', () => {
+  const s = createLibrary();
+  setSidebar(s, {width: 300});
+  setSidebar(s, {collapsed: true});
+  assert.deepEqual([s.sidebarWidth, s.sidebarCollapsed], [300, true]);
+  for (const change of [undefined, null, {}, {width: '400', collapsed: 'no'}, {width: NaN, collapsed: 0}, {width: null}]) {
+    setSidebar(s, change);
+  }
+  assert.deepEqual([s.sidebarWidth, s.sidebarCollapsed], [300, true]);
+  setSidebar(s, {collapsed: false});
+  assert.deepEqual([s.sidebarWidth, s.sidebarCollapsed], [300, false]);
 });

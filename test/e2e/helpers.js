@@ -64,7 +64,7 @@ async function waitFor(check, what, ms = 5000) {
 }
 
 const inPage = (contents, code) => contents.executeJavaScript(code, true);
-const header = (keeper) => inPage(keeper.win.webContents, 'document.querySelector("header")?.textContent');
+const header = (keeper) => inPage(keeper.win.webContents, 'document.querySelector("#breadcrumb")?.textContent');
 
 async function close(keeper) {
   const closed = new Promise((resolve) => keeper.win.once('closed', resolve));

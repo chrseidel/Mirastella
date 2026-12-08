@@ -158,11 +158,12 @@ function secretActions({ getState, commit, vault }) {
   return { revealPassword, copyPassword, copyInvite, setPassword };
 }
 
-function registerIpc({ openBoard, openLink, overlay, ...context }) {
+function registerIpc({ openBoard, openLink, overlay, setSidebar, ...context }) {
   const { win, getState, home } = context;
   const uiState = () => toUiState(getState());
   const handlers = {
-    getState: uiState, openBoard, openLink, home, overlay, ...libraryActions(context), ...secretActions(context),
+    getState: uiState, openBoard, openLink, home, overlay, setSidebar,
+    ...libraryActions(context), ...secretActions(context),
   };
 
   for (const [name, handler] of Object.entries(handlers)) {

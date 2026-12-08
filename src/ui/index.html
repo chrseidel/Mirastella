@@ -13,15 +13,17 @@
         <button id="new-folder" type="button" title="New Folder" aria-label="New Folder">+</button>
       </div>
       <div id="tree"></div>
+      <div id="resizer"></div>
     </aside>
-    <header></header>
-    <!-- The Miro view lies over this space. -->
-    <main></main>
-    <footer>
+    <header>
+      <button id="toggle-sidebar" type="button" title="Toggle Sidebar (⌘B)" aria-label="Toggle Sidebar">◧</button>
+      <span id="breadcrumb"></span>
+      <span id="status" role="status"></span>
       <button id="copy-invite" type="button" disabled>Copy invite</button>
       <button id="edit-password" type="button" disabled>Edit password</button>
-      <span id="footer-status" role="status"></span>
-    </footer>
+    </header>
+    <!-- The Miro view lies over this space. -->
+    <main></main>
     <dialog id="password-dialog" aria-labelledby="password-title">
       <form>
         <h1 id="password-title"></h1>

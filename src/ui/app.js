@@ -1,10 +1,12 @@
-// The sidebar, header and footer. Titles come from the web: set text with textContent only.
-const header = document.querySelector('header');
+// The sidebar and the top bar. Titles come from the web: set text with textContent only.
+const sidebar = document.querySelector('aside');
+const resizer = document.querySelector('#resizer');
+const crumbs = document.querySelector('#breadcrumb');
 const tree = document.querySelector('#tree');
 const search = document.querySelector('#search');
 const copyInvite = document.querySelector('#copy-invite');
 const editPassword = document.querySelector('#edit-password');
-const footerStatus = document.querySelector('#footer-status');
+const status = document.querySelector('#status');
 const dialog = document.querySelector('#password-dialog');
 const passwordInput = document.querySelector('#password');
 const passwordStatus = document.querySelector('#password-status');
@@ -20,6 +22,7 @@ let state = null;
 let activeBoardId = null;
 let renamingId = null; // the folder being renamed, or about to be
 let scrolledTo = null; // the active board already scrolled into view
+let drag = null; // { offset, width } while the sidebar's edge is held
 // The open password dialog, or null. It names the board, so that nothing goes to the one shown later;
 // each opening makes a new object, so that a late answer can tell that its dialog is gone.
 let editing = null;
@@ -140,8 +143,55 @@ function startRename(folderId) {
   render();
 }
 
-// The footer and the dialog act on the shown board.
-function updateFooter() {
+// A long message is cut off; the tooltip has all of it.
+function showStatus(text) {
+  status.textContent = text;
+  status.title = text;
+}
+
+const setSidebarWidth = (width) => document.body.style.setProperty('--sidebar-width', `${width}px`);
+
+function applySidebar() {
+  document.body.classList.toggle('collapsed', state.sidebarCollapsed);
+  if (state.sidebarCollapsed) endDrag();
+  if (!drag) setSidebarWidth(state.sidebarWidth);
+}
+
+// The style sheet and the main process keep the width within its limits.
+function endDrag() {
+  if (!drag) return;
+  const { width } = drag;
+  drag = null;
+  document.body.classList.remove('resizing');
+  window.keeper.setSidebar({ width });
+  window.keeper.overlay(Boolean(editing));
+}
+
+resizer.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || drag) return;
+  event.preventDefault(); // no text selection
+  resizer.setPointerCapture(event.pointerId);
+  const { width } = sidebar.getBoundingClientRect();
+  drag = { offset: event.clientX - width, width };
+  document.body.classList.add('resizing');
+  // The Miro view is a native view of its own: hidden, it cannot take the pointer from us.
+  window.keeper.overlay(true);
+});
+resizer.addEventListener('pointermove', (event) => {
+  if (!drag) return;
+  if (!(event.buttons & 1)) return endDrag(); // the release went elsewhere
+  drag.width = event.clientX - drag.offset;
+  setSidebarWidth(drag.width);
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) resizer.addEventListener(name, endDrag);
+window.addEventListener('blur', endDrag);
+
+document.querySelector('#toggle-sidebar').addEventListener('click', () => {
+  window.keeper.setSidebar({ collapsed: !state?.sidebarCollapsed });
+});
+
+// The top bar's buttons and the dialog act on the shown board.
+function updateActions() {
   const known = Object.hasOwn(state.boards, activeBoardId);
   copyInvite.disabled = !known;
   editPassword.disabled = !known;
@@ -160,7 +210,7 @@ function updateDialog() {
 function openDialog() {
   editing = { boardId: activeBoardId };
   document.querySelector('#password-title').textContent = `Password for “${state.boards[activeBoardId].title}”`;
-  footerStatus.textContent = '';
+  showStatus('');
   updateDialog();
   window.keeper.overlay(true); // the Miro view would cover the dialog
   dialog.showModal();
@@ -226,15 +276,17 @@ copyInvite.addEventListener('click', async () => {
   const boardId = activeBoardId;
   const copied = await window.keeper.copyInvite(boardId);
   if (boardId !== activeBoardId) return;
-  footerStatus.textContent = copied ? 'Invite copied' : 'Could not decrypt, invite not copied';
+  showStatus(copied ? 'Invite copied' : 'Could not decrypt, invite not copied');
 });
 
 window.keeper.onState((newState, boardId) => {
-  if (boardId !== activeBoardId) footerStatus.textContent = '';
+  if (boardId !== activeBoardId) showStatus('');
   state = newState;
   activeBoardId = boardId;
-  header.textContent = breadcrumb(boardId);
-  updateFooter();
+  crumbs.textContent = breadcrumb(boardId);
+  crumbs.title = crumbs.textContent;
+  applySidebar();
+  updateActions();
   render();
 });
 window.keeper.onRename(startRename);

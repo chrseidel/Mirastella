@@ -4,6 +4,8 @@ const crypto = require('node:crypto');
 
 const INBOX = 'inbox';
 const UNTITLED = 'Untitled board';
+const MIN_SIDEBAR = 200;
+const MAX_SIDEBAR = 480;
 
 function createLibrary() {
   return {
@@ -13,6 +15,8 @@ function createLibrary() {
     expanded: [],
     lastBoardId: null,
     importOffered: false,
+    sidebarWidth: 280,
+    sidebarCollapsed: false,
   };
 }
 
@@ -95,6 +99,15 @@ function revealBoard(state, id) {
   return path;
 }
 
+// Values of the wrong type are ignored.
+function setSidebar(state, change) {
+  const { width, collapsed } = change ?? {};
+  if (typeof width === 'number' && !Number.isNaN(width)) {
+    state.sidebarWidth = Math.round(Math.min(MAX_SIDEBAR, Math.max(MIN_SIDEBAR, width)));
+  }
+  if (typeof collapsed === 'boolean') state.sidebarCollapsed = collapsed;
+}
+
 // Case-insensitive match on the title, across all folders.
 function searchBoards(state, query) {
   const needle = query.toLowerCase();
@@ -104,4 +117,5 @@ function searchBoards(state, query) {
 module.exports = {
   createLibrary, recordBoard, addFolder, renameFolder, deleteFolder, moveFolder,
   moveBoard, removeBoard, setFavorite, revealBoard, searchBoards, folderPath,
+  setSidebar,
 };

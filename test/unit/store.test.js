@@ -148,3 +148,27 @@ test('save creates the parent directory', (t) => {
   save(file, createLibrary());
   assert.deepEqual(load(file), createLibrary());
 });
+
+test('a library saved without sidebar settings still loads', (t) => {
+  const board = { id: 'b', title: 'Plan', folderId: 'inbox', favorite: true, link: 'sealed', secret: 'sealed' };
+  const state = loadContent(t, withKeys({ boards: { b: board }, sidebarWidth: undefined, sidebarCollapsed: undefined }));
+  assert.deepEqual(state, { ...createLibrary(), boards: { b: board } });
+});
+
+test('saved sidebar settings are kept', (t) => {
+  const state = loadContent(t, withKeys({ sidebarWidth: 333, sidebarCollapsed: true }));
+  assert.deepEqual([state.sidebarWidth, state.sidebarCollapsed], [333, true]);
+});
+
+test('a sidebar setting of the wrong type takes its default', (t) => {
+  for (const value of [null, '300', {}, []]) {
+    const state = loadContent(t, withKeys({ sidebarWidth: value, sidebarCollapsed: value }));
+    assert.deepEqual(state, createLibrary());
+  }
+  assert.equal(loadContent(t, withKeys({ sidebarCollapsed: 1 })).sidebarCollapsed, false);
+});
+
+test('a saved sidebar width out of range is clamped', (t) => {
+  assert.equal(loadContent(t, withKeys({ sidebarWidth: 50 })).sidebarWidth, 200);
+  assert.equal(loadContent(t, withKeys({ sidebarWidth: 5000 })).sidebarWidth, 480);
+});

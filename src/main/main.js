@@ -6,7 +6,7 @@ const {
   app, BrowserWindow, Menu, clipboard, dialog, safeStorage: systemSafeStorage, shell,
 } = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
-const { recordBoard, revealBoard, addFolder } = require('../core/library');
+const { recordBoard, revealBoard, addFolder, setSidebar } = require('../core/library');
 const store = require('../core/store');
 const { createVault } = require('../core/vault');
 const { readOfficial } = require('../core/importer');
@@ -14,9 +14,7 @@ const { createMiroView } = require('./miro-view');
 const { registerIpc } = require('./ipc');
 
 const HOME = 'https://miro.com/app/';
-const SIDEBAR_WIDTH = 280;
-const HEADER_HEIGHT = 36;
-const FOOTER_HEIGHT = 48;
+const HEADER_HEIGHT = 36; // matches the top bar in src/ui/style.css
 
 // Unless the action is harmless, Return is Cancel, so that a stray key press destroys nothing.
 async function askUser(win, { message, detail, action, harmless = false }) {
@@ -59,7 +57,7 @@ function createApp({
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 700,
+    minWidth: 760, // leaves room for the top bar beside the widest sidebar
     minHeight: 400,
     show,
     title: 'Boardkeeper',
@@ -78,12 +76,14 @@ function createApp({
   win.contentView.addChildView(view);
 
   function layout() {
+    if (win.isDestroyed()) return;
     const [width, height] = win.getContentSize();
+    const x = state.sidebarCollapsed ? 0 : state.sidebarWidth;
     view.setBounds({
-      x: SIDEBAR_WIDTH,
+      x,
       y: HEADER_HEIGHT,
-      width: Math.max(0, width - SIDEBAR_WIDTH),
-      height: Math.max(0, height - HEADER_HEIGHT - FOOTER_HEIGHT),
+      width: Math.max(0, width - x),
+      height: Math.max(0, height - HEADER_HEIGHT),
     });
   }
   win.on('resize', layout);
@@ -164,6 +164,12 @@ function createApp({
     await load(HOME);
   }
 
+  function changeSidebar(change) {
+    setSidebar(state, change);
+    layout();
+    commit();
+  }
+
   const ask = confirm ?? ((question) => askUser(win, question));
 
   // Offers the official app's saved boards, once. Boards already known are left alone.
@@ -201,6 +207,7 @@ function createApp({
     openBoard,
     openLink,
     home,
+    setSidebar: changeSidebar,
     overlay: (on) => view.setVisible(!on),
     commit,
     vault,
@@ -212,6 +219,14 @@ function createApp({
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu' },
     { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [{
+        label: 'Toggle Sidebar',
+        accelerator: 'CmdOrCtrl+B',
+        click: () => changeSidebar({ collapsed: !state.sidebarCollapsed }),
+      }],
+    },
     {
       label: 'Board',
       submenu: [

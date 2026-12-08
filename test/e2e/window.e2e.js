@@ -31,7 +31,7 @@ exports.tests = (temp) => {
         keeper.win.setContentSize(width, height);
         await waitFor(() => {
           const bounds = keeper.view.getBounds();
-          return bounds.x === 280 && bounds.y === 36 && bounds.width === width - 280 && bounds.height === height - 84;
+          return bounds.x === 280 && bounds.y === 36 && bounds.width === width - 280 && bounds.height === height - 36;
         }, `view bounds at ${width}x${height}`);
       }
     }],
@@ -41,7 +41,7 @@ exports.tests = (temp) => {
       assert.deepEqual(await ui('Object.keys(window.keeper).sort()'),
         ['addFolder', 'copyInvite', 'copyPassword', 'deleteFolder', 'getState', 'home', 'moveBoard', 'moveFolder',
           'onRename', 'onState', 'openBoard', 'openLink', 'overlay', 'removeBoard', 'renameFolder', 'revealPassword',
-          'setFavorite', 'setPassword', 'showMenu', 'toggleFolder']);
+          'setFavorite', 'setPassword', 'setSidebar', 'showMenu', 'toggleFolder']);
       const state = await ui('window.keeper.getState()');
       assert.deepEqual(state.boards['a='],
         { id: 'a=', title: 'Sprint Retro', folderId: 'inbox', favorite: false, hasLink: true, hasPassword: false });

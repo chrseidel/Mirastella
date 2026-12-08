@@ -56,7 +56,7 @@ exports.tests = (temp) => {
   }
   async function showBoard(url) {
     await keeper.openLink(url);
-    await waitFor(async () => !(await disabled('#edit-password')), 'the footer buttons');
+    await waitFor(async () => !(await disabled('#edit-password')), 'the top bar buttons');
   }
 
   return [
@@ -128,14 +128,14 @@ exports.tests = (temp) => {
       assert.equal(board('a=').secret, null);
     }],
 
-    ['the footer buttons need a board; Copy invite says what happened', async () => {
+    ['the top bar buttons need a board; Copy invite says what happened', async () => {
       await call('home');
       await waitFor(async () => await disabled('#copy-invite') && await disabled('#edit-password'), 'disabled buttons');
       await showBoard(BARE);
       assert.equal(await disabled('#copy-invite'), false);
       const written = await copied(async () => {
         await click('#copy-invite');
-        await showsText('#footer-status', 'Invite copied');
+        await showsText('#status', 'Invite copied');
       });
       assert.deepEqual(written, [BARE]);
     }],
