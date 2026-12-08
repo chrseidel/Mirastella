@@ -14,7 +14,7 @@ function toUiState(state) {
 }
 
 // What the sidebar can do to the library. `commit` saves it and tells the UI.
-function libraryActions({ win, getState, commit, confirm, popupMenu, isShown, home }) {
+function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard }) {
   const has = (map, id) => Object.hasOwn(getState()[map], id);
   const changing = (change) => (...args) => {
     change(getState(), ...args);
@@ -55,9 +55,8 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, isShown, ho
       action: 'Remove',
     });
     if (!sure) return;
-    const shown = isShown(id);
     changing(library.removeBoard)(id);
-    if (shown) await home(); // the open page would add the board again
+    await dropBoard(id); // its page would add the board again
   }
 
   const setFavorite = changing(library.setFavorite);

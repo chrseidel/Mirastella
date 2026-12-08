@@ -10,10 +10,13 @@ const { recordBoard, revealBoard, addFolder, setSidebar } = require('../core/lib
 const store = require('../core/store');
 const { createVault } = require('../core/vault');
 const { readOfficial } = require('../core/importer');
-const { createMiroView } = require('./miro-view');
+const { miroSession, createMiroView } = require('./miro-view');
+const { createViewPool } = require('./view-pool');
 const { registerIpc } = require('./ipc');
 
 const HOME = 'https://miro.com/app/';
+const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
+const MAX_LOADED = 5;
 const HEADER_HEIGHT = 36; // matches the top bar in src/ui/style.css
 
 // Unless the action is harmless, Return is Cancel, so that a stray key press destroys nothing.
@@ -49,7 +52,8 @@ function createApp({
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file);
   const vault = createVault(safeStorage);
-  let activeBoardId = null;
+  let activeBoardId = null; // the board of the shown view
+  let overlaid = false; // the UI has asked for the Miro view to be out of its way
   let request = 0; // counts requests to show something, so that a slow one cannot override a later one
   let pasted = null; // the link last asked for, in case a redirect drops its share_link_id
   let sealing = Promise.resolve();
@@ -72,22 +76,62 @@ function createApp({
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  const view = createMiroView({ partition, handleHttps, show, onPage: track });
-  win.contentView.addChildView(view);
+  // Each loaded page has its own view; only the shown one is in the window.
+  const ses = miroSession({ partition, handleHttps });
+  const releases = new Map(); // view -> its `release`
+  const byContents = new Map(); // webContents -> view
+
+  function bounds() {
+    const [width, height] = win.getContentSize();
+    const x = state.sidebarCollapsed ? 0 : state.sidebarWidth;
+    return { x, y: HEADER_HEIGHT, width: Math.max(0, width - x), height: Math.max(0, height - HEADER_HEIGHT) };
+  }
+
+  // Every view is made here: behaviour that each view needs belongs in this function.
+  function createView() {
+    const { view, release } = createMiroView({
+      session: ses,
+      show,
+      onPage: (url, title) => pageChanged(view, url, title),
+      onBroken: () => pool.discard(view),
+    });
+    view.setVisible(false);
+    view.setBounds(bounds());
+    releases.set(view, release);
+    byContents.set(view.webContents, view);
+    return view;
+  }
+
+  function destroyView(view) {
+    if (!win.isDestroyed()) win.contentView.removeChildView(view);
+    byContents.delete(view.webContents);
+    releases.get(view)();
+    releases.delete(view);
+  }
+
+  // Hidden views are out of the window as well as invisible, so they cannot take input.
+  function showView(view, previous) {
+    view.setVisible(!overlaid);
+    win.contentView.addChildView(view);
+    if (previous) {
+      previous.setVisible(false);
+      win.contentView.removeChildView(previous);
+    }
+  }
+
+  const pool = createViewPool({ max: MAX_LOADED, create: createView, destroy: destroyView, show: showView });
+
+  // The board id a view's page shows, or null for Miro home and any other page.
+  const boardOf = (contents) => {
+    const key = pool.keyOf(byContents.get(contents));
+    return typeof key === 'string' ? key : null;
+  };
 
   function layout() {
     if (win.isDestroyed()) return;
-    const [width, height] = win.getContentSize();
-    const x = state.sidebarCollapsed ? 0 : state.sidebarWidth;
-    view.setBounds({
-      x,
-      y: HEADER_HEIGHT,
-      width: Math.max(0, width - x),
-      height: Math.max(0, height - HEADER_HEIGHT),
-    });
+    for (const view of pool.all()) view.setBounds(bounds());
   }
   win.on('resize', layout);
-  layout();
 
   function notify() {
     if (!win.isDestroyed()) win.webContents.send('state', ipc.uiState(), activeBoardId);
@@ -108,7 +152,23 @@ function createApp({
     }).catch(() => console.error('Boardkeeper: could not save a board link'));
   }
 
-  // `title` is null after a navigation, when the page still carries the previous one.
+  // A hidden view records its own board, as a navigation does, but it never changes which board
+  // is active, which board opens at the next start, or the folders.
+  function pageChanged(view, url, title) {
+    const parsed = parseBoardUrl(url);
+    const kept = pool.rekey(view, parsed?.boardId ?? HOME_KEY);
+    if (view === pool.shown) return track(url, title);
+    if (!kept || !parsed) return;
+    const { boardId, shareLink } = parsed;
+    // A title alone never adds a board: the page of a removed one may still be closing.
+    if (title !== null && !Object.hasOwn(state.boards, boardId)) return;
+    recordBoard(state, { id: boardId, title: title && cleanTitle(title) });
+    if (shareLink && title === null) keepLink(boardId, shareLink);
+    commit();
+  }
+
+  // What the shown view reports. `title` is null after a navigation, when the page still carries
+  // the previous one.
   function track(url, title) {
     const parsed = parseBoardUrl(url);
     // A title alone never adds a board: the page of a removed one may still be closing.
@@ -133,35 +193,75 @@ function createApp({
     notify();
   }
 
+  // A loaded view comes back as it was left: it is not reloaded, so no navigation reports it.
+  function activate(view) {
+    const boardId = parseBoardUrl(view.webContents.getURL())?.boardId ?? null;
+    const switched = boardId !== activeBoardId;
+    activeBoardId = boardId;
+    if (boardId && Object.hasOwn(state.boards, boardId)) {
+      state.lastBoardId = boardId;
+      const asked = pasted?.boardId === boardId;
+      if (switched || asked) revealBoard(state, boardId);
+      if (asked) pasted = null;
+      store.save(file, state);
+    }
+    notify();
+  }
+
+  // Shows the view of `key`, made if need be. Returns `{view, created}`; a new view is still empty.
+  function showKey(key) {
+    const shown = pool.show(key);
+    if (!shown.created) activate(shown.view);
+    return shown;
+  }
+
   // The rejection names the URL, and a newer navigation causes one too, so it is dropped.
-  const load = (url) => view.webContents.loadURL(url).catch(() => {});
+  const load = (view, url) => view.webContents.loadURL(url).catch(() => {});
 
   async function openBoard(boardId) {
     if (!Object.hasOwn(state.boards, boardId)) return;
     const turn = ++request;
+    pasted = null;
+    if (pool.get(boardId)) return void showKey(boardId);
     const { link } = state.boards[boardId];
     const shared = link ? await vault.open(link) : null;
     if (turn !== request) return;
-    pasted = null;
-    await load(parseBoardUrl(shared)?.boardId === boardId ? shared : boardUrl(boardId));
+    const { view, created } = showKey(boardId);
+    if (created) await load(view, parseBoardUrl(shared)?.boardId === boardId ? shared : boardUrl(boardId));
   }
 
-  // False when the text is not a link to a Miro board.
+  // False when the text is not a link to a Miro board. A loaded board is only shown, unless the
+  // link says more than which board it is (such as `moveToWidget` or a share link).
   async function openLink(url) {
     const link = typeof url === 'string' ? url.trim() : '';
     const parsed = parseBoardUrl(link);
     if (!parsed) return false;
     request += 1;
+    pasted = parsed; // showing a loaded board reveals it as asked for
+    const { view, created } = showKey(parsed.boardId);
+    if (!created && !URL.parse(link).search) return true;
     pasted = parsed;
-    await load(link);
+    await load(view, link);
     await sealing;
     return true;
   }
 
+  // Shows the Miro home page at once; the returned promise settles once a new one has loaded.
   async function home() {
     request += 1;
     pasted = null;
-    await load(HOME);
+    const { view, created } = showKey(HOME_KEY);
+    if (created) await load(view, HOME);
+  }
+
+  // A removed board's page would add it again. Its view goes; the shown one makes way for home first.
+  async function dropBoard(boardId) {
+    const { shown } = pool;
+    const shownBoard = shown && (pool.keyOf(shown) ?? parseBoardUrl(shown.webContents.getURL())?.boardId);
+    const leaving = shownBoard === boardId ? home() : null;
+    const view = pool.get(boardId);
+    if (view) pool.discard(view);
+    await leaving;
   }
 
   function changeSidebar(change) {
@@ -208,12 +308,15 @@ function createApp({
     openLink,
     home,
     setSidebar: changeSidebar,
-    overlay: (on) => view.setVisible(!on),
+    overlay: (on) => {
+      overlaid = Boolean(on);
+      pool.shown?.setVisible(!overlaid);
+    },
     commit,
     vault,
     confirm: ask,
     popupMenu: (template) => popupMenu(template, win),
-    isShown: (boardId) => parseBoardUrl(view.webContents.getURL())?.boardId === boardId,
+    dropBoard,
   });
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -246,7 +349,7 @@ function createApp({
   win.webContents.on('did-finish-load', notify);
   win.on('closed', () => {
     ipc.dispose();
-    view.webContents.close();
+    pool.clear();
   });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
 
@@ -256,7 +359,18 @@ function createApp({
   // The error could quote a link, so it is dropped.
   const imported = offerImport().catch(() => console.error('Boardkeeper: could not import boards'));
 
-  return { win, view, getState: () => structuredClone(state), openBoard, openLink, imported };
+  return {
+    win,
+    get view() {
+      return pool.shown;
+    },
+    views: () => pool.all(),
+    boardOf,
+    getState: () => structuredClone(state),
+    openBoard,
+    openLink,
+    imported,
+  };
 }
 
 function start() {

@@ -94,10 +94,19 @@ exports.tests = (temp) => {
 
     ['a page that blocks unloading cannot stop a board switch', async () => {
       await keeper.openLink('https://miro.com/app/board/busy=/');
-      await inPage(keeper.view.webContents, 'null'); // a user gesture, without which Chromium ignores the handler
+      const busy = keeper.view;
+      // A link with a query navigates the loaded board's own view, whose page blocks unloading.
+      await inPage(busy.webContents, 'null'); // a user gesture, without which Chromium ignores the handler
+      const again = 'https://miro.com/app/board/busy=/?moveToWidget=1';
+      keeper.openLink(again); // not awaited: a blocked load may never settle
+      await waitFor(() => url() === again && !busy.webContents.isLoading(), 'the busy board again');
+      assert.equal(keeper.view, busy);
+      // So does a board link the page opens.
+      await inPage(busy.webContents, 'null');
       const next = 'https://miro.com/app/board/next=/';
-      keeper.openLink(next); // not awaited: a blocked load may never settle
-      await waitFor(() => url() === next && !keeper.view.webContents.isLoading() && board('next='), 'the next board');
+      await inPage(busy.webContents, `window.open(${JSON.stringify(next)}); null`);
+      await waitFor(() => url() === next && !busy.webContents.isLoading() && board('next='), 'the next board');
+      assert.equal(keeper.view, busy);
     }],
 
     ['the next start shows the last board', async () => {

@@ -1,25 +1,37 @@
-// The view that shows Miro, and what the pages in it and in its popups may do.
+// The views that show Miro, and what the pages in them and in their popups may do.
 const { WebContentsView, session } = require('electron');
 const { parseBoardUrl, isMiroOrigin } = require('../core/urls');
 
 const PERMISSIONS = new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);
 const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false };
+const ABORTED = -3; // net::ERR_ABORTED: a newer navigation took over, nothing failed
 
 const isHttps = (url) => URL.parse(url)?.protocol === 'https:';
 // `isMiroOrigin` also accepts blob:https://miro.com URLs, hence the protocol check.
 const allowed = (permission, url) => PERMISSIONS.has(permission) && isHttps(url) && isMiroOrigin(url);
 
-// `onPage(url, title)` reports what the view shows; the title is null until the page sets one.
-function createMiroView({ partition, handleHttps, show, onPage }) {
+// Once per app: every Miro view shares this session and its rules.
+function miroSession({ partition, handleHttps }) {
   const ses = session.fromPartition(partition);
   if (handleHttps) ses.protocol.handle('https', handleHttps);
   ses.setPermissionCheckHandler((_contents, permission, origin) => allowed(permission, origin));
   ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
     callback(allowed(permission, details.requestingUrl));
   });
+  return ses;
+}
 
+// `onPage(url, title)` reports what the view shows; the title is null until the page sets one.
+// `onBroken()` reports a crashed renderer or a failed load: the view is no use any more.
+// Returns the view and `release()`, which removes the listeners and closes the page.
+function createMiroView({ session: ses, show, onPage, onBroken }) {
   const view = new WebContentsView({ webPreferences: { ...WEB_PREFERENCES, session: ses } });
   const contents = view.webContents;
+  const listeners = [];
+  const on = (name, listener) => {
+    contents.on(name, listener);
+    listeners.push([name, listener]);
+  };
 
   // The same rules hold for popups, and for their popups.
   function guard(target) {
@@ -30,7 +42,7 @@ function createMiroView({ partition, handleHttps, show, onPage }) {
     target.on('will-redirect', httpsOnly);
     target.setWindowOpenHandler(({ url }) => {
       if (parseBoardUrl(url)) {
-        contents.loadURL(url).catch(() => {}); // the rejection names the URL
+        if (!contents.isDestroyed()) contents.loadURL(url).catch(() => {}); // the rejection names the URL
         return { action: 'deny' };
       }
       if (!isHttps(url)) return { action: 'deny' };
@@ -40,18 +52,29 @@ function createMiroView({ partition, handleHttps, show, onPage }) {
   }
   guard(contents);
   // Electron shows no "Leave site?" dialog: a beforeunload handler would silently stop a board switch.
-  contents.on('will-prevent-unload', (event) => event.preventDefault());
+  on('will-prevent-unload', (event) => event.preventDefault());
 
-  contents.on('did-navigate', (_event, url) => onPage(url, null));
-  contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+  on('did-navigate', (_event, url) => onPage(url, null));
+  on('did-navigate-in-page', (_event, url, isMainFrame) => {
     if (isMainFrame) onPage(url, null);
   });
   // Without an explicit title Electron makes one up from the URL.
-  contents.on('page-title-updated', (_event, title, explicitSet) => {
+  on('page-title-updated', (_event, title, explicitSet) => {
     if (explicitSet) onPage(contents.getURL(), title);
   });
+  on('render-process-gone', () => onBroken());
+  on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== ABORTED) onBroken();
+  });
 
-  return view;
+  function release() {
+    if (contents.isDestroyed()) return;
+    for (const [name, listener] of listeners) contents.removeListener(name, listener);
+    // `close` does not wait for beforeunload, so a page cannot keep itself alive.
+    contents.close();
+  }
+
+  return { view, release };
 }
 
-module.exports = { createMiroView };
+module.exports = { miroSession, createMiroView };

@@ -97,17 +97,17 @@ exports.tests = (temp) => {
       await page('history.replaceState({}, "", "?moveToWidget=1")');
       await new Promise((resolve) => setTimeout(resolve, 200));
       await showsRows(['Clients', 'Inbox']);
-      await keeper.openLink(link('deep=')); // asking for it reveals it again
-      await showsRows(['Clients', '  Acme', '    Sprint Retro', 'Inbox']); // the reloaded page's own title
-      await page('document.title = "Retro Two - Miro"');
+      await keeper.openLink(link('deep=')); // asking for it reveals it again, without a reload
       await showsRows(['Clients', '  Acme', '    Retro Two', 'Inbox']);
+      assert.equal(url(), `${link('deep=')}?moveToWidget=1`);
     }],
 
     ['a click opens a board; a favorite is listed twice and highlighted once', async () => {
       await ui('window.keeper.home()');
       await waitFor(async () => (await activeRows()).length === 0, 'no active row');
       await click('Retro Two');
-      await waitFor(() => url() === link('deep=') && state().boards['deep='].title === 'Sprint Retro', 'the board');
+      await waitFor(async () => url().startsWith(link('deep=')) && (await activeRows())[0] === 'Retro Two', 'the board');
+      await page('document.title = "Sprint Retro - Miro"');
       await showsRows(['Clients', '  Acme', '    Sprint Retro', 'Inbox']);
       await choose('Sprint Retro', 'Favorite');
       await showsRows(['FAVORITES', 'Sprint Retro', 'Clients', '  Acme', '    Sprint Retro', 'Inbox']);

@@ -5,7 +5,7 @@ const { createApp } = require('../../src/main/main');
 
 const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
 const BOARD_PAGE = fixture('board.html');
-const UNLOAD_PAGE = fixture('unload.html'); // served for board `busy=`
+const UNLOAD_PAGE = fixture('unload.html'); // served for board `busy=`; board `fail=` fails to load
 const html = (body) => new Response(body, { headers: { 'content-type': 'text/html' } });
 
 // Reversible and visibly not the plain text; no Keychain involved.
@@ -45,12 +45,14 @@ async function startApp(userDataDir, { officialSettings, answer = false, encrypt
       const url = new URL(request.url);
       if (url.origin !== 'https://miro.com') return html('<title>Elsewhere</title>');
       if (url.searchParams.has('redirect')) return Response.redirect(`${url.origin}${url.pathname}`, 302);
+      if (url.pathname === '/app/board/fail=/') return Response.error();
       return html(url.pathname === '/app/board/busy=/' ? UNLOAD_PAGE : BOARD_PAGE);
     },
   });
-  const contents = keeper.view.webContents;
-  await waitFor(() => contents.getURL() !== '' && !contents.isLoading(), 'the first page');
-  return { ...keeper, safeStorage, native };
+  // `view` is a getter for the shown view, so the app object itself is handed on.
+  const shown = () => keeper.view?.webContents;
+  await waitFor(() => shown() && shown().getURL() !== '' && !shown().isLoading(), 'the first page');
+  return Object.assign(keeper, { safeStorage, native });
 }
 
 async function waitFor(check, what, ms = 5000) {
