@@ -335,17 +335,20 @@ function createApp({
     if (pool.get(boardId)) return void showKey(boardId);
     const { link } = state.boards[boardId];
     const shared = link ? await vault.open(link) : null;
-    if (turn !== request) return;
+    // Removed meanwhile: its page would add it again.
+    if (turn !== request || !Object.hasOwn(state.boards, boardId)) return;
     const { view, created } = showKey(boardId);
     if (created) await load(view, parseBoardUrl(shared)?.boardId === boardId ? shared : boardUrl(boardId));
   }
 
   // False when the text is not a link to a Miro board. A loaded board is only shown, unless the
   // link says more than which board it is (such as `moveToWidget` or a share link).
-  async function openLink(url) {
-    const link = typeof url === 'string' ? url.trim() : '';
-    const parsed = parseBoardUrl(link);
+  // Only the first word counts: a copied invite has the password on its next line.
+  async function openLink(text) {
+    const [first] = typeof text === 'string' ? text.trim().split(/\s+/) : [];
+    const parsed = parseBoardUrl(first);
     if (!parsed) return false;
+    const link = new URL(first).href;
     request += 1;
     pasted = parsed; // showing a loaded board reveals it as asked for
     const { view, created } = showKey(parsed.boardId);
@@ -514,24 +517,42 @@ function createApp({
   };
 }
 
+// Makes the app with `create` and ties `electronApp`'s life to its window: closing it quits, even
+// while a popup is open. If it cannot be made (an unreadable library, say), `showError` says so and
+// the app quits; nothing has been written. Returns the app, or null.
+function launch(electronApp, create, showError = dialog.showErrorBox) {
+  let keeper;
+  try {
+    keeper = create();
+  } catch (error) {
+    // Only the code: a message could quote more than a file name.
+    const reason = typeof error?.code === 'string' ? error.code : 'an unexpected error';
+    showError('Boardkeeper cannot start', `Its library could not be read (${reason}). It was left as it is.`);
+    electronApp.quit();
+    return null;
+  }
+  const { win } = keeper;
+  win.on('closed', () => electronApp.quit());
+  electronApp.on('second-instance', () => {
+    if (win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  return keeper;
+}
+
 function start() {
   // Two instances would overwrite each other's library.
   if (!app.requestSingleInstanceLock()) return app.quit();
   app.on('window-all-closed', () => app.quit());
-  app.whenReady().then(() => {
-    const { win } = createApp({
-      userDataDir: app.getPath('userData'),
-      partition: 'persist:boardkeeper',
-      officialSettings: path.join(app.getPath('appData'), 'RealtimeBoard', 'settings.json'),
-    });
-    app.on('second-instance', () => {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    });
-  });
+  app.whenReady().then(() => launch(app, () => createApp({
+    userDataDir: app.getPath('userData'),
+    partition: 'persist:boardkeeper',
+    officialSettings: path.join(app.getPath('appData'), 'RealtimeBoard', 'settings.json'),
+  })));
 }
 
-module.exports = { createApp };
+module.exports = { createApp, launch };
 
 // Electron's own loader is `require.main`, so the app directory says whether we are the app.
 // The e2e tests run from their own directory and only take `createApp`.

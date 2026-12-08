@@ -42,9 +42,12 @@ Everything is in `~/Library/Application Support/boardkeeper/`:
 
 - `library.json`: folders, board titles, settings, and the share links and passwords, both
   encrypted.
-- `Partitions/boardkeeper/`: the Miro sign-in (cookies and site data).
+- `Partitions/boardkeeper/`: the Miro sign-in (cookies and site data). Chromium's cache and
+  history in there can hold the share links of opened boards **in plain text**, as the URLs of
+  the pages it loaded; only `library.json` encrypts them.
 - `library.json.damaged-<time>`: a library that could not be read is kept under this name and
-  a new one is started.
+  a new one is started. If the file cannot be read at all (its permissions, say), the app says
+  so and quits, and leaves the file as it is.
 
 The encryption key is in the macOS Keychain, as `boardkeeper Safe Storage`. A copy of
 `library.json` without that Keychain entry keeps its folders and titles, but its links and

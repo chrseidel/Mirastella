@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, waitFor, inPage, header, close, xor } = require('./helpers');
+const { inviteText } = require('../../src/core/urls');
 
 const SHARED = 'https://miro.com/app/board/a=/?share_link_id=1';
 const unseal = (sealed) => xor(Buffer.from(sealed, 'base64')).toString();
@@ -107,6 +108,18 @@ exports.tests = (temp) => {
       await inPage(busy.webContents, `window.open(${JSON.stringify(next)}); null`);
       await waitFor(() => url() === next && !busy.webContents.isLoading() && board('next='), 'the next board');
       assert.equal(keeper.view, busy);
+    }],
+
+    ['a pasted invite opens its link; the password line goes nowhere', async () => {
+      const invited = 'https://miro.com/app/board/invited=/?share_link_id=123';
+      assert.equal(await keeper.openLink(inviteText(invited, 'hunter2')), true);
+      await waitFor(() => url() === invited && !keeper.view.webContents.isLoading(), 'the invited board');
+      await waitFor(() => board('invited=')?.link, 'its share link');
+      assert.equal(unseal(board('invited=').link), invited);
+      assert.equal(await keeper.openLink(` \n${invited}\t `), true); // surrounding whitespace is no matter
+      assert.equal(unseal(board('invited=').link), invited);
+      assert.equal(await keeper.openLink('https://user:pw@miro.com/app/board/invited=/?share_link_id=9'), false);
+      assert.equal(unseal(board('invited=').link), invited);
     }],
 
     ['the next start shows the last board', async () => {

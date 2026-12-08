@@ -45,3 +45,25 @@ test('an invite is the link, with the password when there is one', () => {
   assert.equal(inviteText('L', 'pw'), 'L\nPassword: pw');
   assert.equal(inviteText('L', null), 'L');
 });
+test('a copied invite is no board link: its password must not ride along', () => {
+  const invite = inviteText('https://miro.com/app/board/X/?share_link_id=123', 'hunter2');
+  assert.equal(parseBoardUrl(invite), null);
+});
+test('whitespace or control characters anywhere are rejected', () => {
+  const u = 'https://miro.com/app/board/a=/?share_link_id=1';
+  for (const bad of [` ${u}`, `${u} `, `${u}\n`, `${u}\tx`, 'https://miro.com/app/board/a=/?x=1 2',
+    'https://miro.com/app/bo\nard/a=/', `${u}\u0000`, `${u}\u007f`, `${u} `, `${u} `])
+    assert.equal(parseBoardUrl(bad), null, JSON.stringify(bad));
+});
+test('URLs with a user name or password are rejected', () => {
+  for (const u of ['https://user@miro.com/app/board/a=/', 'https://user:pw@miro.com/app/board/a=/?share_link_id=1',
+    'https://:pw@miro.com/app/board/a=/'])
+    assert.equal(parseBoardUrl(u), null, u);
+});
+test('the share link is the normalised URL', () => {
+  assert.equal(parseBoardUrl('https://MIRO.com:443/app/board/a=/?share_link_id=42').shareLink,
+    'https://miro.com/app/board/a=/?share_link_id=42');
+});
+test('what is no string is no board', () => {
+  for (const value of [null, undefined, 7, {}]) assert.equal(parseBoardUrl(value), null);
+});

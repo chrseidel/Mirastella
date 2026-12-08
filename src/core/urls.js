@@ -12,9 +12,15 @@ function isMiroOrigin(url) {
   }
 }
 
+// Whitespace or a control character anywhere: the URL parser would drop or encode it, so that
+// text after a link (such as the password line of an invite) would pass as part of it.
+const UNSAFE = /[\s\p{Cc}]/u;
+
+// `shareLink` is the URL as the parser normalised it, never the text as given.
 function parseBoardUrl(url) {
-  if (!isMiroOrigin(url)) return null;
-  const { pathname, searchParams } = new URL(url);
+  if (typeof url !== 'string' || UNSAFE.test(url) || !isMiroOrigin(url)) return null;
+  const { pathname, searchParams, username, password, href } = new URL(url);
+  if (username || password) return null;
   const match = BOARD_PATH.exec(pathname);
   if (!match) return null;
   let boardId;
@@ -23,7 +29,7 @@ function parseBoardUrl(url) {
   } catch {
     return null;
   }
-  return { boardId, shareLink: searchParams.has('share_link_id') ? url : null };
+  return { boardId, shareLink: searchParams.has('share_link_id') ? href : null };
 }
 
 function boardUrl(boardId) {
