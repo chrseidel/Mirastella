@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createLibrary, recordBoard, addFolder, setFavorite, moveBoard } = require('../../src/core/library');
+const { createLibrary, recordBoard, addFolder, setFavorite, move } = require('../../src/core/library');
 const { treeRows: rowsIn } = require('../../src/ui/tree');
 const { createT } = require('../../src/core/i18n');
 
@@ -34,7 +34,7 @@ test('favorites come first under their heading, alphabetical, and stay in their 
     { kind: 'board', id: 'z', label: 'Zeta', depth: 0 },
   ]);
   assert.deepEqual(outline(rows.slice(3)),
-    ['folder Inbox @0', 'board alpha @1', 'board Middle @1', 'board Zeta @1']);
+    ['folder Inbox @0', 'board Zeta @1', 'board alpha @1', 'board Middle @1']);
 });
 
 test('without favorites there is no heading', () => {
@@ -43,26 +43,25 @@ test('without favorites there is no heading', () => {
   assert.ok(treeRows(s, '').every((row) => row.kind !== 'heading'));
 });
 
-test('folders before boards, each alphabetical, the Inbox last at the root', () => {
+test('folders and boards come in their own order, mixed, the Inbox last at the root', () => {
   const s = createLibrary();
   const work = addFolder(s, 'work');
-  addFolder(s, 'Zoo');
+  const zoo = addFolder(s, 'Zoo');
   addFolder(s, 'Archive');
-  const sprint10 = addFolder(s, 'Sprint 10', work);
-  addFolder(s, 'Sprint 9', work);
   board(s, 'b', 'beta', work);
+  const sprint = addFolder(s, 'Sprint', work);
   board(s, 'a', 'Aardvark', work);
-  board(s, 'd', 'Deep', sprint10);
-  s.expanded = [work, sprint10];
+  board(s, 'd', 'Deep', sprint);
+  move(s, { kind: 'folder', id: zoo }, null, work);
+  s.expanded = [work, sprint];
   assert.deepEqual(outline(treeRows(s, '')), [
-    'folder Archive @0',
+    'folder Zoo @0',
     'folder work @0',
-    'folder Sprint 9 @1',
-    'folder Sprint 10 @1',
+    'board beta @1',
+    'folder Sprint @1',
     'board Deep @2',
     'board Aardvark @1',
-    'board beta @1',
-    'folder Zoo @0',
+    'folder Archive @0',
     'folder Inbox @0',
   ]);
 });
@@ -89,7 +88,7 @@ test('only the Inbox has a count, of the boards directly in it', () => {
   board(s, '2', 'Two');
   board(s, '3', 'Three', sub);
   board(s, '4', 'Four');
-  moveBoard(s, '4', a);
+  move(s, { kind: 'board', id: '4' }, a, null);
   const rows = treeRows(s, '');
   assert.equal(rows.at(-1).count, 2);
   assert.equal('count' in rows[0], false);

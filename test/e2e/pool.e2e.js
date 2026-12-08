@@ -56,7 +56,7 @@ exports.tests = (temp) => {
       assert.deepEqual(children(), [keeper.view]);
       assert.equal(keeper.view.getVisible(), true);
       keeper.win.setContentSize(1000, 700);
-      await waitFor(() => keeper.view.getBounds().width === 1000 - 280, 'the new bounds');
+      await waitFor(() => keeper.view.getBounds().width === 1000 - 232, 'the new bounds');
       for (const id of ['home', 'b=']) {
         const view = keeper.views().find((other) => other.webContents === contents[id]);
         assert.equal(view.getVisible(), false, id);

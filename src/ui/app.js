@@ -32,7 +32,7 @@ let passwordStatusKey = null;
 let activeBoardId = null;
 let renamingId = null; // the folder being renamed, or about to be
 let scrolledTo = null; // the active board already scrolled into view
-let drag = null; // { offset, width } while the sidebar's edge is held
+let drag = null; // { offset, width, start } while the sidebar's edge is held
 // The open password dialog, or null. It names the board, so that nothing goes to the one shown later;
 // each opening makes a new object, so that a late answer can tell that its dialog is gone.
 let editing = null;
@@ -188,7 +188,11 @@ function applyLanguage(next) {
   showPasswordStatus(passwordStatusKey);
 }
 
-const setSidebarWidth = (width) => document.body.style.setProperty('--sidebar-width', `${width}px`);
+// Null leaves the width to the style sheet.
+function setSidebarWidth(width) {
+  if (width === null) document.body.style.removeProperty('--sidebar-width');
+  else document.body.style.setProperty('--sidebar-width', `${width}px`);
+}
 
 function applySidebar() {
   document.body.classList.toggle('collapsed', state.sidebarCollapsed);
@@ -201,10 +205,12 @@ function applySidebar() {
 // The style sheet and the main process keep the width within its limits.
 function endDrag() {
   if (!drag) return;
-  const { width } = drag;
+  const { width, start } = drag;
   drag = null;
   document.body.classList.remove('resizing');
-  window.keeper.setSidebar({ width });
+  // A mere click, or a drag back to where it began, keeps the default.
+  if (width === start) setSidebarWidth(state.sidebarWidth);
+  else window.keeper.setSidebar({ width });
   window.keeper.overlay(Boolean(editing));
 }
 
@@ -213,7 +219,7 @@ resizer.addEventListener('pointerdown', (event) => {
   event.preventDefault(); // no text selection
   resizer.setPointerCapture(event.pointerId);
   const { width } = sidebar.getBoundingClientRect();
-  drag = { offset: event.clientX - width, width };
+  drag = { offset: event.clientX - width, width, start: width };
   document.body.classList.add('resizing');
   // The Miro view is a native view of its own: hidden, it cannot take the pointer from us.
   window.keeper.overlay(true);

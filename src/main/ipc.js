@@ -66,6 +66,12 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard, 
 
   const setFavorite = changing(library.setFavorite);
 
+  // To the end of another folder. A drop on the folder it is already in changes nothing.
+  const moveInto = (kind, map, parentKey) => changing((state, id, parentId) => {
+    if (Object.hasOwn(state[map], id) && state[map][id][parentKey] === parentId) return;
+    library.move(state, { kind, id }, parentId, null);
+  });
+
   const toggleFolder = changing((state, id) => {
     if (!Object.hasOwn(state.folders, id)) return;
     state.expanded = state.expanded.includes(id)
@@ -99,8 +105,8 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard, 
     addFolder,
     renameFolder,
     deleteFolder,
-    moveFolder: changing(library.moveFolder),
-    moveBoard: changing(library.moveBoard),
+    moveFolder: moveInto('folder', 'folders', 'parentId'),
+    moveBoard: moveInto('board', 'boards', 'folderId'),
     removeBoard,
     setFavorite,
     toggleFolder,
@@ -146,6 +152,7 @@ function secretActions({ getState, commit, vault, confirm, t }) {
     // Without encryption the old password stays. The board may also have been removed meanwhile.
     if ((text !== null && secret === null) || find(id) !== board) return false;
     board.secret = secret;
+    if (secret) board.protected = true;
     commit();
     return true;
   }

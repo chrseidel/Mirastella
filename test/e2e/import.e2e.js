@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, waitFor, close, xor } = require('./helpers');
+const { children } = require('../../src/core/library');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'official-settings.json');
 const SHARED = 'https://miro.com/app/board/shared=/?share_link_id=424242';
@@ -30,7 +31,9 @@ exports.tests = (temp) => {
 
   function seed(name, state) {
     fs.mkdirSync(dir(name), { recursive: true });
-    fs.writeFileSync(library(name), JSON.stringify(state));
+    const text = JSON.stringify(state);
+    fs.writeFileSync(library(name), text);
+    return text;
   }
 
   return [
@@ -70,16 +73,21 @@ exports.tests = (temp) => {
 
     ['known boards are left alone and not counted', async () => {
       const mine = { id: 'shared=', title: 'Mine', folderId: 'inbox', favorite: true, link: null, secret: null };
-      seed('known', {
+      const seeded = seed('known', {
         version: 1,
         folders: { inbox: { id: 'inbox', name: 'Inbox', parentId: null } },
         boards: { 'shared=': mine },
       });
       await run('known', { answer: true }, (keeper) => {
         assert.deepEqual(asked(keeper), ['Import 2 boards from the Miro app?']);
-        assert.deepEqual(keeper.getState().boards['shared='], mine);
+        assert.deepEqual(keeper.getState().boards['shared='], { ...mine, order: 0, protected: false });
         assert.equal(Object.keys(keeper.getState().boards).length, 3);
+        // The new folder comes before the Inbox.
+        const { folders } = keeper.getState();
+        assert.deepEqual(children(keeper.getState(), null).map(({ id }) => folders[id].name), ['Imported', 'Inbox']);
       });
+      // The seeded file was one from before the redesign: its copy is still there, as it was.
+      assert.equal(fs.readFileSync(`${library('known')}.before-redesign`, 'utf8'), seeded);
     }],
 
     ['a board that appears while the question is open is left alone', async () => {

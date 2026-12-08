@@ -52,8 +52,8 @@ exports.tests = (temp) => {
   // Makes the top bar's content box (what the style sheet's breakpoint measures) `content` wide,
   // with the save offer shown.
   async function barWidth(content) {
-    const window = 960;
-    const sidebar = window - content - 16; // 8px of padding on each side
+    const sidebar = 320; // so that the window stays above its minimum width
+    const window = sidebar + content + 16; // 8px of padding on each side
     keeper.win.setContentSize(window, 700);
     await ui(`window.keeper.setSidebar({ width: ${sidebar} })`);
     await waitFor(async () => await ui('innerWidth') === window
@@ -174,7 +174,7 @@ exports.tests = (temp) => {
       await ui('document.querySelector("#save-offer").hidden = false; null');
       const [minWidth] = keeper.win.getMinimumSize();
       keeper.win.setContentSize(minWidth, 700);
-      for (const [width, collapsed] of [[480, false], [200, false], [480, true]]) {
+      for (const [width, collapsed] of [[320, false], [232, false], [320, true]]) {
         await ui(`window.keeper.setSidebar({ width: ${width}, collapsed: ${collapsed} })`);
         await waitFor(async () => await ui('innerWidth') === minWidth
           && await ui('document.querySelector("aside").getBoundingClientRect().width') === (collapsed ? 0 : width), 'the size');
@@ -186,7 +186,7 @@ exports.tests = (temp) => {
         assert.deepEqual(wrong, [], `sidebar ${collapsed ? 'collapsed' : width}`);
         // Narrow, a button takes its shorter label; the tooltip has the whole one.
         const label = () => ui('getComputedStyle(document.querySelector("#copy-invite"), "::after").content');
-        const narrow = !collapsed && width === 480;
+        const narrow = !collapsed && width === 320;
         assert.equal(await label(), narrow ? '"Einladung" / ""' : 'none');
         assert.equal(await attribute('#copy-invite', 'title'), 'Einladung kopieren');
       }
@@ -213,7 +213,7 @@ exports.tests = (temp) => {
       await keeper.openLink(BOARD);
       const narrowed = () => ui(`[...document.querySelectorAll('header button')]
         .filter((button) => getComputedStyle(button, '::after').content !== 'none').map((button) => button.id)`);
-      for (const [content, expected] of [[500, ['save-offer-save', 'copy-invite']], [700, []]]) {
+      for (const [content, expected] of [[540, ['save-offer-save', 'copy-invite']], [700, []]]) {
         await barWidth(content);
         assert.deepEqual(await narrowed(), expected, `narrowed at ${content}`);
         const names = await buttonNames();
@@ -224,7 +224,7 @@ exports.tests = (temp) => {
       // An English label that is no shorter is left as it is.
       await ui('window.keeper.setLanguage("en")');
       await shows('#copy-invite', 'Copy invite');
-      await barWidth(500);
+      await barWidth(540);
       assert.deepEqual(await narrowed(), ['save-offer-save']);
       const names = await buttonNames();
       for (const name of ['Save password', 'Not now', 'Copy invite', 'Edit password']) {

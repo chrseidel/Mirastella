@@ -140,7 +140,7 @@ exports.tests = (temp) => {
       const buttons = ['back', 'forward', 'toggle-sidebar', 'save-offer-save', 'save-offer-dismiss', 'copy-invite', 'edit-password'];
       const message = 'Encryption unavailable, password not saved';
       await ui(`document.querySelector('#status').textContent = '${message}'`);
-      for (const [sidebarWidth, collapsed] of [[200, false], [480, false], [480, true]]) {
+      for (const [sidebarWidth, collapsed] of [[232, false], [320, false], [320, true]]) {
         await size(minWidth, sidebarWidth, collapsed);
         const what = `sidebar ${collapsed ? 'collapsed' : sidebarWidth}`;
         const names = await clean(LIGHTS, what);
@@ -148,11 +148,11 @@ exports.tests = (temp) => {
         const clipped = await ui(`[...document.querySelectorAll('button')]
           .filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.id)`);
         assert.deepEqual(clipped, [], what);
-        if (sidebarWidth === 200) assert.ok(names.includes('status'), 'the message is there');
+        if (sidebarWidth === 232) assert.ok(names.includes('status'), 'the message is there');
       }
       // Narrow, the question gives way to a button that asks on its own; wide, it is asked.
       const question = () => ui('document.querySelector("#save-offer > span").getBoundingClientRect().width');
-      await size(minWidth, 480);
+      await size(minWidth, 320);
       assert.equal(await question(), 0);
       await size(1280, 280);
       assert.ok(await question() > 100);

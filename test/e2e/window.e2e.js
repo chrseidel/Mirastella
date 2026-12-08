@@ -27,13 +27,17 @@ exports.tests = (temp) => {
         assert.equal(preferences.contextIsolation, true);
         assert.equal(preferences.nodeIntegration, false);
       }
-      for (const [width, height] of [[1000, 700], [1100, 600]]) {
+      // The sidebar was never dragged: a tenth of the window, within 232 and 320, in main and UI alike.
+      for (const [width, height, x] of [[1000, 700, 232], [2563, 600, 256], [3400, 600, 320], [1100, 600, 232]]) {
         keeper.win.setContentSize(width, height);
         await waitFor(() => {
           const bounds = keeper.view.getBounds();
-          return bounds.x === 280 && bounds.y === 36 && bounds.width === width - 280 && bounds.height === height - 36;
+          return bounds.x === x && bounds.y === 36 && bounds.width === width - x && bounds.height === height - 36;
         }, `view bounds at ${width}x${height}`);
+        await waitFor(async () => await ui('innerWidth') === width
+          && await ui('document.querySelector("aside").getBoundingClientRect().width') === x, `the sidebar at ${width}`);
       }
+      assert.equal(keeper.getState().sidebarWidth, null);
     }],
 
     ['the UI gets window.keeper and no secrets; Miro gets nothing', async () => {
@@ -45,7 +49,7 @@ exports.tests = (temp) => {
           'setFavorite', 'setLanguage', 'setPassword', 'setSidebar', 'showMenu', 'toggleFolder']);
       const state = await ui('window.keeper.getState()');
       assert.deepEqual(state.boards['a='],
-        { id: 'a=', title: 'Sprint Retro', folderId: 'inbox', favorite: false, hasLink: true, hasPassword: false });
+        { id: 'a=', title: 'Sprint Retro', folderId: 'inbox', favorite: false, order: 0, protected: false, hasLink: true, hasPassword: false });
       assert.equal(await ui('typeof require'), 'undefined');
       assert.equal(await page('typeof window.keeper + typeof require'), 'undefinedundefined');
       assert.equal(await header(keeper), 'Inbox / Sprint Retro');

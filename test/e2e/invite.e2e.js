@@ -73,6 +73,7 @@ exports.tests = (temp) => {
 
     ['the password is stored sealed and reaches the UI only when asked for', async () => {
       assert.equal(unseal(board('a=').secret), PASSWORD);
+      assert.deepEqual([board('a=').protected, board('b=').protected], [true, false]);
       assert.ok(!file().includes('w0rd'));
       assert.ok(!JSON.stringify(await call('getState')).includes('w0rd'));
       assert.equal((await call('getState')).boards['a='].hasPassword, true);

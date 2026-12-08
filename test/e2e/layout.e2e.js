@@ -53,7 +53,7 @@ exports.tests = (temp) => {
   return [
     ['the top bar has the breadcrumb at its left and the buttons at its right end; there is no footer', async () => {
       await start();
-      await viewStartsAt(280);
+      await viewStartsAt(232);
       assert.equal(await ui('document.querySelector("footer")'), null);
       for (const id of ['breadcrumb', 'status', 'copy-invite', 'edit-password']) {
         assert.equal(await ui(`document.querySelector('#${id}').closest('header') !== null`), true, id);
@@ -75,8 +75,8 @@ exports.tests = (temp) => {
       await waitFor(async () => (await header(keeper)).endsWith(title), 'the long title');
       const [minWidth] = keeper.win.getMinimumSize();
       keeper.win.setContentSize(minWidth, HEIGHT);
-      await ui('window.keeper.setSidebar({ width: 480 })');
-      await waitFor(async () => await ui('innerWidth') === minWidth && await asideWidth() === 480, 'the narrow bar');
+      await ui('window.keeper.setSidebar({ width: 320 })');
+      await waitFor(async () => await ui('innerWidth') === minWidth && await asideWidth() === 320, 'the narrow bar');
       assert.equal(await ui('{ const e = document.querySelector("#breadcrumb"); e.scrollWidth > e.clientWidth }'), true);
       assert.ok((await box('#edit-password')).right <= minWidth);
       assert.ok((await box('#copy-invite')).left >= (await box('header')).left);
@@ -86,44 +86,69 @@ exports.tests = (temp) => {
       await viewStartsAt(280);
     }],
 
+    ['a click on the handle without a drag keeps the default width', async () => {
+      await close(keeper);
+      fs.rmSync(path.join(dir, 'library.json'));
+      await start();
+      const offset = await grab();
+      mouse('mouseUp', 232 + offset, false);
+      await released();
+      assert.equal(keeper.getState().sidebarWidth, null);
+      // Nor does a drag that ends where it began; the width goes on following the window.
+      await grab();
+      mouse('mouseMove', 300 + offset);
+      await asideIs(300);
+      mouse('mouseMove', 232 + offset);
+      await asideIs(232);
+      mouse('mouseUp', 232 + offset, false);
+      await released();
+      keeper.win.setContentSize(2600, HEIGHT);
+      await asideIs(260);
+      assert.equal(keeper.view.getBounds().x, 260);
+      assert.equal(keeper.getState().sidebarWidth, null);
+      keeper.win.setContentSize(WIDTH, HEIGHT);
+      await asideIs(232);
+      await keeper.openLink(BOARD);
+    }],
+
     ['dragging the handle resizes the sidebar, within its limits, until the button is released', async () => {
       let offset = await grab();
-      mouse('mouseMove', 350 + offset);
-      await asideIs(350);
+      mouse('mouseMove', 300 + offset);
+      await asideIs(300);
       mouse('mouseMove', 900); // far over the space of the Miro view
-      await asideIs(480);
+      await asideIs(320);
       mouse('mouseMove', 20);
-      await asideIs(200);
+      await asideIs(232);
       // A change from the page must not undo the width being dragged.
       await inPage(keeper.view.webContents, 'document.title = "Retro - Miro"');
       await waitFor(() => keeper.getState().boards['a='].title === 'Retro', 'the new title');
-      assert.equal(await asideWidth(), 200);
-      mouse('mouseMove', 400 + offset);
-      await asideIs(400);
-      mouse('mouseUp', 400 + offset, false);
+      assert.equal(await asideWidth(), 232);
+      mouse('mouseMove', 310 + offset);
+      await asideIs(310);
+      mouse('mouseUp', 310 + offset, false);
       await released();
-      await viewStartsAt(400);
-      assert.deepEqual(sidebar(), [400, false]);
+      await viewStartsAt(310);
+      assert.deepEqual(sidebar(), [310, false]);
       mouse('mouseMove', 250, false);
       await new Promise((resolve) => setTimeout(resolve, 100));
-      assert.equal(await asideWidth(), 400);
+      assert.equal(await asideWidth(), 310);
 
       offset = await grab();
-      mouse('mouseMove', 300 + offset);
-      mouse('mouseUp', 300 + offset, false);
+      mouse('mouseMove', 260 + offset);
+      mouse('mouseUp', 260 + offset, false);
       await released();
-      await viewStartsAt(300);
-      assert.deepEqual(sidebar(), [300, false]);
+      await viewStartsAt(260);
+      assert.deepEqual(sidebar(), [260, false]);
     }],
 
     ['a drag whose release got lost ends at the next move without the button', async () => {
       const offset = await grab();
-      mouse('mouseMove', 320 + offset);
-      await asideIs(320);
+      mouse('mouseMove', 290 + offset);
+      await asideIs(290);
       mouse('mouseMove', 450, false);
       await released();
-      await viewStartsAt(320);
-      assert.deepEqual(sidebar(), [320, false]);
+      await viewStartsAt(290);
+      assert.deepEqual(sidebar(), [290, false]);
       mouse('mouseUp', 450, false);
     }],
 
@@ -133,11 +158,11 @@ exports.tests = (temp) => {
       await waitFor(async () => await asideWidth() === 0, 'a hidden sidebar');
       assert.ok((await box('#toggle-sidebar')).width > 0, 'the toggle stays');
       assert.equal((await box('header')).width, WIDTH);
-      assert.deepEqual(sidebar(), [320, true]);
+      assert.deepEqual(sidebar(), [290, true]);
       await ui('document.querySelector("#toggle-sidebar").click()');
-      await viewStartsAt(320);
-      await asideIs(320);
-      assert.deepEqual(sidebar(), [320, false]);
+      await viewStartsAt(290);
+      await asideIs(290);
+      assert.deepEqual(sidebar(), [290, false]);
     }],
 
     ['View > Toggle Sidebar does the same, also in the middle of a drag', async () => {
@@ -147,8 +172,8 @@ exports.tests = (temp) => {
       await viewStartsAt(0);
       await released();
       toggleItem().click();
-      await viewStartsAt(320);
-      mouse('mouseUp', 320, false);
+      await viewStartsAt(290);
+      mouse('mouseUp', 290, false);
     }],
 
     ['width and collapsed state survive a restart', async () => {
@@ -159,11 +184,11 @@ exports.tests = (temp) => {
       await viewStartsAt(0);
       await waitFor(async () => await asideWidth() === 0, 'a hidden sidebar');
       await ui('window.keeper.setSidebar({ collapsed: false })');
-      await viewStartsAt(320);
+      await viewStartsAt(290);
       await close(keeper);
       await start();
-      await viewStartsAt(320);
-      await asideIs(320);
+      await viewStartsAt(290);
+      await asideIs(290);
       await close(keeper);
     }],
   ];

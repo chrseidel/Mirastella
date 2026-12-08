@@ -21,25 +21,25 @@ function treeRows(state, query, t) {
   }
 
   const folders = Object.values(state.folders)
-    .map((folder) => ({ ...folder, name: names.folderName(t, folder) }))
-    .sort(byName('name'));
+    .map((folder) => ({ ...folder, name: names.folderName(t, folder) }));
   const expanded = new Set(state.expanded);
 
-  function addFolder(folder, depth) {
-    const open = expanded.has(folder.id);
-    const row = { kind: 'folder', id: folder.id, label: folder.name, depth, open };
-    if (folder.id === 'inbox') row.count = boards.filter((board) => board.folderId === 'inbox').length;
+  // Folders and boards share one order, as `children` in the library; the Inbox is always last.
+  const inOrder = (parentId) => [
+    ...folders.filter((folder) => folder.parentId === parentId),
+    ...boards.filter((board) => board.folderId === parentId),
+  ].sort((a, b) => (a.id === 'inbox') - (b.id === 'inbox') || a.order - b.order);
+
+  function add(item, depth) {
+    if ('folderId' in item) return rows.push(boardRow(item, depth));
+    const open = expanded.has(item.id);
+    const row = { kind: 'folder', id: item.id, label: item.name, depth, open };
+    if (item.id === 'inbox') row.count = boards.filter((board) => board.folderId === 'inbox').length;
     rows.push(row);
-    if (!open) return;
-    for (const child of folders) {
-      if (child.parentId === folder.id) addFolder(child, depth + 1);
-    }
-    rows.push(...boards.filter((board) => board.folderId === folder.id).map((board) => boardRow(board, depth + 1)));
+    if (open) for (const child of inOrder(item.id)) add(child, depth + 1);
   }
 
-  const roots = folders.filter((folder) => folder.parentId === null);
-  for (const folder of roots.filter((root) => root.id !== 'inbox')) addFolder(folder, 0);
-  for (const folder of roots.filter((root) => root.id === 'inbox')) addFolder(folder, 0);
+  for (const folder of inOrder(null)) add(folder, 0);
   return rows;
 }
 

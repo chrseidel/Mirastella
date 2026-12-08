@@ -7,7 +7,7 @@ const {
 } = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
 const {
-  recordBoard, revealBoard, addFolder, setSidebar, setLanguage,
+  MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, setSidebar, setLanguage,
 } = require('../core/library');
 const { createT, defaultLanguage } = require('../core/i18n');
 const store = require('../core/store');
@@ -63,7 +63,7 @@ function createApp({
   confirm, popupMenu = showContextMenu, officialSettings, locale = app.getLocale(),
 }) {
   const file = path.join(userDataDir, 'library.json');
-  const state = store.load(file);
+  const state = store.load(file, locale);
   const vault = createVault(safeStorage);
   const language = () => state.language ?? defaultLanguage(locale);
   const t = (key, params) => createT(language())(key, params);
@@ -105,7 +105,9 @@ function createApp({
 
   function bounds() {
     const [width, height] = win.getContentSize();
-    const x = state.sidebarCollapsed ? 0 : state.sidebarWidth;
+    // Until the sidebar is dragged it takes a tenth of the window, as the style sheet has it.
+    const sidebar = state.sidebarWidth ?? Math.min(MAX_SIDEBAR, Math.max(MIN_SIDEBAR, Math.round(width / 10)));
+    const x = state.sidebarCollapsed ? 0 : sidebar;
     return { x, y: HEADER_HEIGHT, width: Math.max(0, width - x), height: Math.max(0, height - HEADER_HEIGHT) };
   }
 

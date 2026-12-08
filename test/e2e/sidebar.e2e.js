@@ -171,10 +171,20 @@ exports.tests = (temp) => {
       await showsRows(['Clients', '  Acme', 'Internal', '  Retro Three', 'Inbox', '  Later']);
 
       assert.equal(await drag('Acme', null), true); // empty space is the root
-      await showsRows(['Acme', 'Clients', 'Internal', '  Retro Three', 'Inbox', '  Later']);
+      await showsRows(['Clients', 'Internal', '  Retro Three', 'Acme', 'Inbox', '  Later']);
       assert.equal(saved().folders[inner].parentId, null);
 
       assert.equal(await drag('Acme', 'Retro Three'), true); // onto a board: into its folder
+      await showsRows(['Clients', 'Internal', '  Retro Three', '  Acme', 'Inbox', '  Later']);
+
+      await drag('Retro Three', 'Internal'); // where it already is: it keeps its place
+      await drag('Retro Three', 'Acme'); // onto a folder beside it, and back to the end
+      await waitFor(() => state().boards['deep='].folderId === inner, 'the board in Acme');
+      await drag('Retro Three', 'Internal');
+      await showsRows(['Clients', 'Internal', '  Acme', '  Retro Three', 'Inbox', '  Later']);
+      await drag('Retro Three', 'Internal');
+      await drag('Acme', 'Internal');
+      await new Promise((resolve) => setTimeout(resolve, 100));
       await showsRows(['Clients', 'Internal', '  Acme', '  Retro Three', 'Inbox', '  Later']);
 
       assert.equal(await drag('Retro Three', null), false); // boards have no place at the root

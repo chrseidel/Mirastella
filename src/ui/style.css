@@ -14,7 +14,7 @@
 
 body {
   display: grid;
-  grid-template-columns: clamp(200px, var(--sidebar-width, 280px), 480px) minmax(0, 1fr);
+  grid-template-columns: clamp(232px, var(--sidebar-width, round(10vw, 1px)), 320px) minmax(0, 1fr);
   grid-template-rows: var(--top) minmax(0, 1fr);
   height: 100vh;
   margin: 0;
