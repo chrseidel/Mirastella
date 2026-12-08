@@ -112,6 +112,13 @@ exports.tests = (temp) => {
       await call('setPassword', 'nope=', 'x');
       assert.equal(board('a=').secret, secret);
       assert.equal(board('nope='), undefined);
+      keeper.native.answer = false; // Cancel
+      await call('setPassword', 'a=', null);
+      assert.equal(board('a=').secret, secret);
+      const question = keeper.native.asked.at(-1);
+      assert.equal(question.action, 'Delete');
+      assert.equal(question.harmless, undefined); // so Cancel is the default
+      keeper.native.answer = true;
       await call('setPassword', 'a=', null);
       assert.equal(board('a=').secret, null);
       assert.equal(JSON.parse(file()).boards['a='].secret, null);
@@ -187,8 +194,16 @@ exports.tests = (temp) => {
       await closed();
     }],
 
-    ['the dialog deletes the password', async () => {
+    ['the dialog deletes the password once that is confirmed', async () => {
       await openDialog();
+      keeper.native.answer = false;
+      const asked = keeper.native.asked.length;
+      await click('#delete-password');
+      await waitFor(() => keeper.native.asked.length > asked, 'the question');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.equal(await isOpen(), true);
+      assert.equal(unseal(board('b=').secret), PASSWORD);
+      keeper.native.answer = true;
       await click('#delete-password');
       await closed();
       assert.equal(board('b=').secret, null);

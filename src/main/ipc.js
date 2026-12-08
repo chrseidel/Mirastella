@@ -109,7 +109,7 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard }
 
 // Passwords and invites. A plain password leaves only through `revealPassword` and the clipboard,
 // and nothing here logs one or puts one in an error.
-function secretActions({ getState, commit, vault }) {
+function secretActions({ getState, commit, vault, confirm }) {
   const find = (id) => (Object.hasOwn(getState().boards, id) ? getState().boards[id] : null);
   let writing = Promise.resolve();
 
@@ -158,7 +158,22 @@ function secretActions({ getState, commit, vault }) {
     return done;
   }
 
-  return { revealPassword, copyPassword, copyInvite, setPassword };
+  // What the UI calls: deleting a saved password is asked first, with Cancel the default.
+  async function changePassword(id, text) {
+    if (text === null) {
+      const board = find(id);
+      if (!board) return false;
+      const sure = await confirm({
+        message: `Delete the saved password for “${board.title}”?`,
+        detail: 'It cannot be restored. The board itself is not changed.',
+        action: 'Delete',
+      });
+      if (!sure) return false;
+    }
+    return setPassword(id, text);
+  }
+
+  return { revealPassword, copyPassword, copyInvite, setPassword, changePassword };
 }
 
 // What the Miro preload reports about a board's password prompt. Only a view's own top frame on
@@ -184,7 +199,11 @@ function registerIpc({
   const secrets = secretActions(context);
   const handlers = {
     getState: uiState, openBoard, openLink, home, back, forward, overlay, setSidebar, answerOffer,
-    ...libraryActions(context), ...secrets,
+    ...libraryActions(context),
+    revealPassword: secrets.revealPassword,
+    copyPassword: secrets.copyPassword,
+    copyInvite: secrets.copyInvite,
+    setPassword: secrets.changePassword,
   };
 
   for (const [name, handler] of Object.entries(handlers)) {

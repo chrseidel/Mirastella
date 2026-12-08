@@ -269,8 +269,8 @@ copyButton.addEventListener('click', async () => {
 
 deleteButton.addEventListener('click', async () => {
   const session = editing;
-  await window.keeper.setPassword(session.boardId, null);
-  if (editing === session) closeDialog();
+  const deleted = await window.keeper.setPassword(session.boardId, null);
+  if (editing === session && deleted) closeDialog(); // Cancel leaves the dialog open
 });
 
 dialog.querySelector('form').addEventListener('submit', async (event) => {
