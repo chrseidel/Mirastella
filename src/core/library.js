@@ -103,5 +103,5 @@ function searchBoards(state, query) {
 
 module.exports = {
   createLibrary, recordBoard, addFolder, renameFolder, deleteFolder, moveFolder,
-  moveBoard, removeBoard, setFavorite, revealBoard, searchBoards,
+  moveBoard, removeBoard, setFavorite, revealBoard, searchBoards, folderPath,
 };

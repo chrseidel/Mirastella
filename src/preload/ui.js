@@ -2,14 +2,25 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const call = (name) => (...args) => ipcRenderer.invoke(`keeper:${name}`, ...args);
+const listen = (channel) => (callback) => {
+  ipcRenderer.on(channel, (_event, ...args) => callback(...args));
+};
 
 contextBridge.exposeInMainWorld('keeper', {
   getState: call('getState'),
-  onState: (callback) => {
-    ipcRenderer.on('state', (_event, state, activeBoardId) => callback(state, activeBoardId));
-  },
+  onState: listen('state'),
+  onRename: listen('rename'),
   openBoard: call('openBoard'),
   openLink: call('openLink'),
   home: call('home'),
   overlay: call('overlay'),
+  addFolder: call('addFolder'),
+  renameFolder: call('renameFolder'),
+  deleteFolder: call('deleteFolder'),
+  moveFolder: call('moveFolder'),
+  moveBoard: call('moveBoard'),
+  removeBoard: call('removeBoard'),
+  setFavorite: call('setFavorite'),
+  toggleFolder: call('toggleFolder'),
+  showMenu: call('showMenu'),
 });

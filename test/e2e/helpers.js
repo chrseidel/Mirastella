@@ -26,11 +26,18 @@ let partitions = 0;
 // page's `did-finish-load`, so an `openLink` called too early would look finished before it is.
 async function startApp(userDataDir) {
   const safeStorage = fakeSafeStorage();
+  // Stand-ins for the native confirmation and context menu, which would show on screen.
+  const native = { answer: false, asked: [], menu: null };
   const keeper = createApp({
     userDataDir,
     partition: `e2e-${++partitions}`, // no `persist:` prefix, so it lives in memory
     show: false,
     safeStorage,
+    confirm: async (question) => {
+      native.asked.push(question);
+      return native.answer;
+    },
+    popupMenu: (template) => { native.menu = template; },
     handleHttps: (request) => {
       const url = new URL(request.url);
       if (url.origin !== 'https://miro.com') return html('<title>Elsewhere</title>');
@@ -40,7 +47,7 @@ async function startApp(userDataDir) {
   });
   const contents = keeper.view.webContents;
   await waitFor(() => contents.getURL() !== '' && !contents.isLoading(), 'the first page');
-  return { ...keeper, safeStorage };
+  return { ...keeper, safeStorage, native };
 }
 
 async function waitFor(check, what, ms = 5000) {

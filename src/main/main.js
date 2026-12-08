@@ -1,9 +1,11 @@
 // The window, the menu and the lifecycle. `createApp` is also what the e2e tests start.
 // Share links are secrets: nothing here logs a URL or puts one in an error.
 const path = require('node:path');
-const { app, BrowserWindow, Menu, clipboard, safeStorage: systemSafeStorage, shell } = require('electron');
+const {
+  app, BrowserWindow, Menu, clipboard, dialog, safeStorage: systemSafeStorage, shell,
+} = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
-const { recordBoard } = require('../core/library');
+const { recordBoard, revealBoard } = require('../core/library');
 const store = require('../core/store');
 const { createVault } = require('../core/vault');
 const { createMiroView } = require('./miro-view');
@@ -14,8 +16,21 @@ const SIDEBAR_WIDTH = 280;
 const HEADER_HEIGHT = 36;
 const FOOTER_HEIGHT = 48;
 
-// Call once Electron is ready.
-function createApp({ userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage }) {
+// Return is Cancel, so that a stray key press destroys nothing.
+async function askUser(win, { message, detail, action }) {
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning', message, detail, buttons: [action, 'Cancel'], defaultId: 1, cancelId: 1,
+  });
+  return response === 0;
+}
+
+const showContextMenu = (template, win) => Menu.buildFromTemplate(template).popup({ window: win });
+
+// Call once Electron is ready. The e2e tests replace `confirm` and `popupMenu`, which are native.
+function createApp({
+  userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage,
+  confirm, popupMenu = showContextMenu,
+}) {
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file);
   const vault = createVault(safeStorage);
@@ -61,27 +76,37 @@ function createApp({ userDataDir, partition, handleHttps, show = true, safeStora
     if (!win.isDestroyed()) win.webContents.send('state', ipc.uiState(), activeBoardId);
   }
 
+  function commit() {
+    store.save(file, state);
+    notify();
+  }
+
   // The vault answers later; one chain keeps the links in the order they were seen.
   function keepLink(boardId, link) {
     sealing = sealing.then(async () => {
       const sealed = await vault.seal(link);
       if (!sealed || !Object.hasOwn(state.boards, boardId)) return;
       recordBoard(state, { id: boardId, link: sealed });
-      store.save(file, state);
-      notify();
+      commit();
     }).catch(() => console.error('Boardkeeper: could not save a board link'));
   }
 
   // `title` is null after a navigation, when the page still carries the previous one.
   function track(url, title) {
     const parsed = parseBoardUrl(url);
+    // A title alone never adds a board: the page of a removed one may still be closing.
+    if (parsed && title !== null && !Object.hasOwn(state.boards, parsed.boardId)) return;
+    const switched = parsed?.boardId !== activeBoardId;
     activeBoardId = parsed?.boardId ?? null;
     if (parsed) {
       const { boardId } = parsed;
       recordBoard(state, { id: boardId, title: title && cleanTitle(title) });
       state.lastBoardId = boardId;
       let { shareLink } = parsed;
-      if (pasted?.boardId === boardId) {
+      const asked = pasted?.boardId === boardId;
+      // Only on arrival, so that a folder closed by hand stays closed while the board is shown.
+      if (switched || asked) revealBoard(state, boardId);
+      if (asked) {
         shareLink ??= pasted.shareLink;
         pasted = null;
       }
@@ -129,6 +154,10 @@ function createApp({ userDataDir, partition, handleHttps, show = true, safeStora
     openLink,
     home,
     overlay: (on) => view.setVisible(!on),
+    commit,
+    confirm: confirm ?? ((question) => askUser(win, question)),
+    popupMenu: (template) => popupMenu(template, win),
+    isShown: (boardId) => parseBoardUrl(view.webContents.getURL())?.boardId === boardId,
   });
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([

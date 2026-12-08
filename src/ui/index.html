@@ -7,11 +7,18 @@
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
-    <aside></aside>
+    <aside>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search…" aria-label="Search boards" spellcheck="false">
+        <button id="new-folder" type="button" title="New Folder" aria-label="New Folder">+</button>
+      </div>
+      <div id="tree"></div>
+    </aside>
     <header></header>
     <!-- The Miro view lies over this space. -->
     <main></main>
     <footer></footer>
+    <script src="tree.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
