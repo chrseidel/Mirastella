@@ -112,7 +112,7 @@ exports.tests = (temp) => {
     ['menus, dialogs, questions and the invite are German', async () => {
       await ui('document.querySelector("#tree .board").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); null');
       const menu = await waitFor(() => keeper.native.menu, 'a context menu');
-      assert.deepEqual(menu.map((item) => item.label), ['Favorit', 'Aus Boardkeeper entfernen']);
+      assert.deepEqual(menu.map((item) => item.label), ['Aus Boardkeeper entfernen']);
 
       await click('#edit-password');
       await shows('#password-title', 'Passwort für „Sprint Retro“');

@@ -64,8 +64,6 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard, 
     await dropBoard(id); // its page would add the board again
   }
 
-  const setFavorite = changing(library.setFavorite);
-
   // To the end of another folder. A drop on the folder it is already in changes nothing.
   const moveInto = (kind, map, parentKey) => changing((state, id, parentId) => {
     if (Object.hasOwn(state[map], id) && state[map][id][parentKey] === parentId) return;
@@ -92,13 +90,7 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard, 
       ];
       return popupMenu([newFolderItem(id), ...own]);
     }
-    if (kind === 'board' && has('boards', id)) {
-      const { favorite } = getState().boards[id];
-      return popupMenu([
-        { label: t('context.favorite'), type: 'checkbox', checked: favorite, click: () => setFavorite(id, !favorite) },
-        { label: t('context.remove'), click: () => removeBoard(id) },
-      ]);
-    }
+    if (kind === 'board' && has('boards', id)) return popupMenu([{ label: t('context.remove'), click: () => removeBoard(id) }]);
   }
 
   return {
@@ -108,7 +100,6 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, dropBoard, 
     moveFolder: moveInto('folder', 'folders', 'parentId'),
     moveBoard: moveInto('board', 'boards', 'folderId'),
     removeBoard,
-    setFavorite,
     toggleFolder,
     showMenu,
   };

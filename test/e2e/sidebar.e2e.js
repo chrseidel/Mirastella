@@ -20,7 +20,7 @@ exports.tests = (temp) => {
   // Every row as `label` indented by its depth.
   const rows = () => ui(`[...document.querySelectorAll('#tree .row')]
     .map((row) => '  '.repeat(row.dataset.depth) + (row.querySelector('input')?.value ?? row.querySelector('.label').textContent))`);
-  const activeRows = () => ui(`[...document.querySelectorAll('.row.active .label')].map((label) => label.textContent)`);
+  const activeRows = () => ui(`[...document.querySelectorAll('#tree .row.active .label')].map((label) => label.textContent)`);
   const showsRows = async (expected) => {
     let seen;
     await waitFor(async () => {
@@ -102,20 +102,17 @@ exports.tests = (temp) => {
       assert.equal(url(), `${link('deep=')}?moveToWidget=1`);
     }],
 
-    ['a click opens a board; a favorite is listed twice and highlighted once', async () => {
+    ['a click opens a board, highlighted in Recent and in the tree; there are no favorites', async () => {
       await ui('window.keeper.home()');
       await waitFor(async () => (await activeRows()).length === 0, 'no active row');
       await click('Retro Two');
       await waitFor(async () => url().startsWith(link('deep=')) && (await activeRows())[0] === 'Retro Two', 'the board');
       await page('document.title = "Sprint Retro - Miro"');
       await showsRows(['Clients', '  Acme', '    Sprint Retro', 'Inbox']);
-      await choose('Sprint Retro', 'Favorite');
-      await showsRows(['FAVORITES', 'Sprint Retro', 'Clients', '  Acme', '    Sprint Retro', 'Inbox']);
-      assert.equal(saved().boards['deep='].favorite, true);
-      await waitFor(async () => (await activeRows()).length === 1, 'one active row');
-      assert.equal((await menuFor('Sprint Retro')).find((item) => item.label === 'Favorite').checked, true);
-      await choose('Sprint Retro', 'Favorite');
-      await showsRows(['Clients', '  Acme', '    Sprint Retro', 'Inbox']);
+      await waitFor(async () => JSON.stringify(await ui(`[...document.querySelectorAll('#recent .row.active .label')]
+        .map((label) => label.textContent)`)) === '["Sprint Retro"]', 'the active row in Recent');
+      assert.equal(await ui('document.querySelectorAll("[aria-selected=true]").length'), 2);
+      assert.equal(await ui('document.body.textContent.includes("FAVORIT")'), false);
       await page('document.title = "Retro Two - Miro"');
       await showsRows(['Clients', '  Acme', '    Retro Two', 'Inbox']);
     }],
@@ -123,7 +120,7 @@ exports.tests = (temp) => {
     ['each kind of row has its own context menu', async () => {
       assert.deepEqual(labels(await menuFor('Clients')), ['New Folder', 'Rename', 'Delete']);
       assert.deepEqual(labels(await menuFor('Inbox')), ['New Folder']);
-      assert.deepEqual(labels(await menuFor('Retro Two')), ['Favorite', 'Remove from Boardkeeper']);
+      assert.deepEqual(labels(await menuFor('Retro Two')), ['Remove from Boardkeeper']);
       assert.deepEqual(labels(await menuFor(null)), ['New Folder']);
     }],
 
@@ -227,7 +224,8 @@ exports.tests = (temp) => {
       await showsRows(['Clients', 'Inbox', '  Later', '  Retro Three']);
       assert.equal(saved().boards['deep='].folderId, 'inbox');
       assert.equal(saved().folders[inner], undefined);
-      assert.equal(await ui('document.querySelector("#tree .count").textContent'), '1');
+      assert.deepEqual(await ui(`[...document.querySelectorAll('#tree .folder')]
+        .map((row) => row.querySelector('.count').textContent)`), ['0', '1', '0']); // Clients, Inbox, Later
     }],
 
     ['removing the shown board asks first, leaves it and keeps it removed', async () => {

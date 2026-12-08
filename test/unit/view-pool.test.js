@@ -5,11 +5,12 @@ const { createViewPool } = require('../../src/main/view-pool');
 const HOME = Symbol('home');
 
 // A pool of plain objects that logs what it was asked to do.
-function pool(max = 3) {
+function pool(max = 3, counts = () => true) {
   const log = [];
   let made = 0;
   const views = createViewPool({
     max,
+    counts,
     create: (key) => {
       made += 1;
       const view = { name: `${String(key.description ?? key)}#${made}` };
@@ -61,7 +62,45 @@ test('the least recently shown view is destroyed first', () => {
   views.show('c');
   assert.deepEqual(log, ['create c#4', 'show c#4 hide home#1', 'destroy a#2']);
   assert.equal(views.get('a'), undefined);
-  assert.deepEqual(views.keys(), ['b', HOME, 'c']);
+  assert.deepEqual(views.keys(), ['c', HOME, 'b'], 'most recently shown first');
+});
+
+test('a key that does not count stays and leaves its place to another', () => {
+  const { views, log } = pool(2, (key) => key !== HOME);
+  views.show(HOME);
+  views.show('a');
+  views.show('b');
+  assert.deepEqual(views.keys(), ['b', 'a', HOME]);
+  log.length = 0;
+  views.show('c');
+  assert.deepEqual(log, ['create c#4', 'show c#4 hide b#3', 'destroy a#2']);
+  assert.deepEqual(views.keys(), ['c', 'b', HOME]);
+  views.show(HOME);
+  views.show('d');
+  assert.deepEqual(views.keys(), ['d', HOME, 'c']);
+});
+
+test('the shown view moving from an uncounted key to a counted one pushes out the oldest', () => {
+  const { views, log } = pool(2, (key) => key !== HOME);
+  views.show('a');
+  views.show('b');
+  const home = views.show(HOME).view;
+  log.length = 0;
+  assert.equal(views.rekey(home, 'c'), true);
+  assert.deepEqual(log, ['destroy a#1']);
+  assert.deepEqual(views.keys(), ['c', 'b']);
+});
+
+test('a hidden view moving so goes itself when it is the oldest', () => {
+  const { views, log } = pool(2, (key) => key !== HOME);
+  const home = views.show(HOME).view;
+  views.show('a');
+  views.show('b');
+  log.length = 0;
+  assert.equal(views.rekey(home, 'c'), false);
+  assert.deepEqual(log, ['destroy home#1']);
+  assert.equal(views.keyOf(home), undefined);
+  assert.deepEqual(views.keys(), ['b', 'a']);
 });
 
 test('the shown view is never destroyed, even when the pool holds one view', () => {
@@ -81,7 +120,7 @@ test('a view whose page moves to another board is re-keyed in place', () => {
   assert.equal(views.keyOf(a), 'z');
   assert.equal(views.get('a'), undefined);
   assert.equal(views.get('z'), a);
-  assert.deepEqual(views.keys(), ['z', 'b'], 'a hidden view keeps its age');
+  assert.deepEqual(views.keys(), ['b', 'z'], 'a hidden view keeps its age');
   assert.deepEqual(log, []);
 });
 

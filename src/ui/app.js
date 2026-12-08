@@ -17,6 +17,15 @@ const copyButton = document.querySelector('#copy-password');
 const deleteButton = document.querySelector('#delete-password');
 const saveButton = document.querySelector('#save-password');
 const saveOffer = document.querySelector('#save-offer');
+const recentList = document.querySelector('#recent');
+const rail = document.querySelector('#rail');
+const resultsSection = document.querySelector('#results-section');
+const searchHint = document.querySelector('#search-hint');
+const boardState = document.querySelector('#board-state');
+const languageButton = document.querySelector('#language');
+const themeButton = document.querySelector('#theme');
+const toggleButton = document.querySelector('#toggle-sidebar');
+const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 
 const BOARD_DRAG = 'application/x-boardkeeper-board';
 const FOLDER_DRAG = 'application/x-boardkeeper-folder';
@@ -34,6 +43,12 @@ let drag = null; // { offset, width, start } while the sidebar's edge is held
 // each opening makes a new object, so that a late answer can tell that its dialog is gone.
 let editing = null;
 let offerBoardId = null; // the board whose typed password main offers to save; the password stays there
+// What main says about the boards in memory: { recent: ids, current first; loading: id|null; unlocked: ids }.
+let memory = { recent: [], loading: null, unlocked: [] };
+let results = []; // the search results shown, and the index of the one Enter opens
+let selected = 0;
+let searchWanted = false; // ⌘K or the rail's search while collapsed: focus the field once it is there
+const tabStops = new Map(); // container -> the key of the row that takes Tab in it
 
 function span(className, text = '') {
   const element = document.createElement('span');
@@ -83,73 +98,189 @@ function renameInput(folderId) {
   return input;
 }
 
+const rowKey = (element) => `${element.dataset.kind}:${element.dataset.id}`;
+
+// The title with the searched text marked. Text only: titles come from the web.
+function labelWithMatch(label, query) {
+  const element = span('label');
+  const needle = query.trim().toLowerCase();
+  const at = label.toLowerCase().length === label.length ? label.toLowerCase().indexOf(needle) : -1;
+  if (!needle || at === -1) {
+    element.textContent = label;
+    return element;
+  }
+  const mark = document.createElement('mark');
+  mark.textContent = label.slice(at, at + needle.length);
+  element.append(label.slice(0, at), mark, label.slice(at + needle.length));
+  return element;
+}
+
+function signalsOf(row) {
+  const signals = span('signals');
+  if (row.loading) signals.append(span('loading-text', t('signal.loading')));
+  else if (row.cached && row.kind !== 'recent') signals.append(span('dot'));
+  if (row.lock) {
+    const lock = span('lock');
+    lock.append(icon(row.lock === 'open' ? 'lockOpen' : 'lock'));
+    signals.append(lock);
+  }
+  if (row.shortcut) signals.append(span('shortcut', row.shortcut));
+  if (row.kind === 'folder') signals.append(span('count', row.count));
+  return signals;
+}
+
 // `dropId` is the folder that something dropped on this row moves to.
 function rowElement(row, dropId) {
   const element = document.createElement('div');
-  element.className = row.kind === 'heading' ? 'row heading' : `row ${row.kind}`;
+  element.className = `row ${row.kind}`;
   element.dataset.kind = row.kind;
+  element.dataset.id = row.id;
   element.dataset.depth = row.depth;
   element.style.setProperty('--depth', row.depth);
-  if (row.id !== null) element.dataset.id = row.id;
+  element.setAttribute('aria-label', row.aria);
+  if (row.kind === 'result') {
+    element.setAttribute('role', 'option');
+  } else {
+    element.setAttribute('role', 'treeitem');
+    element.setAttribute('aria-level', row.depth + 1);
+    element.tabIndex = -1;
+  }
+  if (row.shortcut) element.setAttribute('aria-keyshortcuts', `Control+${row.shortcut.replace(/\D/g, '')}`);
   if (dropId) element.dataset.drop = dropId;
   if (row.kind === 'folder') {
     element.classList.toggle('open', row.open);
     element.setAttribute('aria-expanded', row.open);
   }
+  const isBoard = row.kind !== 'folder';
+  const active = isBoard && row.id === activeBoardId;
+  element.classList.toggle('active', active);
+  if (active && row.kind !== 'result') element.setAttribute('aria-selected', 'true');
 
   const renaming = row.kind === 'folder' && row.id === renamingId;
-  const twisty = span('twisty');
-  if (row.kind !== 'heading') twisty.append(icon(row.kind === 'folder' ? 'chevron' : 'board'));
-  element.append(twisty, renaming ? renameInput(row.id) : span('label', row.label));
-  if (row.count) element.append(span('count', row.count));
-  if (row.kind === 'board' && state.boards[row.id].hasPassword) {
-    const key = span('key');
-    key.title = t('tree.passwordSaved');
-    key.append(icon('lock'));
-    element.append(key);
+  const lead = span('twisty');
+  if (row.kind === 'recent') lead.append(span(row.loading ? 'dot pending' : 'dot'));
+  else lead.append(icon(row.kind === 'folder' ? 'chevron' : 'board'));
+  let name = renaming ? renameInput(row.id) : labelWithMatch(row.label, row.kind === 'result' ? search.value : '');
+  if (row.kind === 'result') {
+    const text = span('text');
+    text.append(name, span('path', row.path));
+    name = text;
   }
-  if (row.kind !== 'heading') {
-    element.draggable = !renaming && row.id !== 'inbox';
-    element.title = renaming ? '' : row.label;
-  }
+  element.append(lead, name, signalsOf(row));
+  if (row.loading) element.append(span('loading-bar'));
+  element.draggable = !renaming && (row.kind === 'folder' || row.kind === 'board') && row.id !== 'inbox';
+  element.title = renaming ? '' : row.label;
   return element;
+}
+
+// One row of each container takes Tab: the one last focused there, else the active board, else the first.
+function setTabStop(container) {
+  const rows = [...container.querySelectorAll('.row[role="treeitem"]')];
+  const wanted = tabStops.get(container);
+  const stop = rows.find((row) => rowKey(row) === wanted) ?? rows.find((row) => row.classList.contains('active')) ?? rows[0];
+  for (const row of rows) row.tabIndex = row === stop ? 0 : -1;
+}
+
+function focusRow(row) {
+  if (!row) return;
+  const container = row.parentElement;
+  tabStops.set(container, rowKey(row));
+  setTabStop(container);
+  row.focus();
+}
+
+// The rows of both trees, Recent first, as ↑ and ↓ walk them.
+const treeItems = () => [...recentList.querySelectorAll('.row'), ...tree.querySelectorAll('.row')];
+
+function renderRail(recentRows) {
+  rail.replaceChildren(...recentRows.map((row) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rail-board';
+    button.dataset.id = row.id;
+    button.title = row.label;
+    button.setAttribute('aria-label', row.aria);
+    if (row.id === activeBoardId) {
+      button.classList.add('active');
+      button.setAttribute('aria-current', 'true');
+    }
+    button.append(span('initials', initials(row.label)), span(row.loading ? 'dot pending' : 'dot'));
+    return button;
+  }));
+}
+
+function renderResults() {
+  tree.setAttribute('role', 'listbox');
+  tree.setAttribute('aria-label', t('search.label'));
+  selected = Math.max(0, Math.min(selected, results.length - 1));
+  const elements = results.map((row, index) => {
+    const element = rowElement(row, null);
+    element.id = `result-${index}`;
+    element.setAttribute('aria-selected', String(index === selected));
+    element.classList.toggle('selected', index === selected);
+    return element;
+  });
+  tree.replaceChildren(...elements);
+  resultsSection.textContent = results.length === 1 ? t('search.resultOne') : t('search.results', { count: results.length });
+  if (elements[selected]) {
+    search.setAttribute('aria-activedescendant', elements[selected].id);
+    elements[selected].scrollIntoView({ block: 'nearest' });
+  } else {
+    search.removeAttribute('aria-activedescendant');
+  }
+}
+
+function renderTree(rows) {
+  tree.setAttribute('role', 'tree');
+  tree.setAttribute('aria-label', t('tree.all'));
+  search.removeAttribute('aria-activedescendant');
+  resultsSection.textContent = '';
+  const recentRows = rows.filter((row) => row.kind === 'recent');
+  recentList.replaceChildren(...recentRows.map((row) => rowElement(row, null)));
+  document.body.classList.toggle('no-recent', recentRows.length === 0);
+  const elements = rows.filter((row) => row.kind === 'folder' || row.kind === 'board').map((row) => {
+    const dropId = row.kind === 'folder' ? row.id : state.boards[row.id].folderId;
+    return rowElement(row, dropId);
+  });
+  tree.replaceChildren(...elements);
+  setTabStop(recentList);
+  setTabStop(tree);
+
+  const active = elements.find((element) => element.classList.contains('active'));
+  if (!active) {
+    scrolledTo = null;
+  } else if (scrolledTo !== activeBoardId) {
+    scrolledTo = activeBoardId;
+    active.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function render() {
   // Redrawing would throw away what is being typed; the end of renaming redraws.
   if (!state || tree.querySelector('input.rename')) return;
+  const focused = document.activeElement?.classList.contains('row') ? rowKey(document.activeElement) : null;
 
   const searching = search.value.trim() !== '';
   document.body.classList.toggle('searching', searching);
-  const rows = treeRows(state, search.value, t);
-  // A favorite appears twice: highlight its place in the tree, which comes last.
-  const activeIndex = rows.findLastIndex((row) => row.kind === 'board' && row.id === activeBoardId);
-
-  let inFavorites = false;
-  const elements = rows.map((row, index) => {
-    const endsFavorites = inFavorites && row.kind === 'folder';
-    if (row.kind === 'heading') inFavorites = true;
-    if (row.kind === 'folder') inFavorites = false;
-    let dropId = null;
-    if (!searching && !inFavorites) dropId = row.kind === 'folder' ? row.id : state.boards[row.id].folderId;
-    const element = rowElement(row, dropId);
-    element.classList.toggle('active', index === activeIndex);
-    element.classList.toggle('after-favorites', endsFavorites);
-    return element;
-  });
-  tree.replaceChildren(...elements);
+  searchHint.textContent = t(searching ? 'search.escape' : 'search.shortcut');
+  const view = { t, recent: memory.recent, loading: memory.loading, unlocked: memory.unlocked };
+  const rows = treeRows(state, { ...view, query: '' });
+  renderRail(rows.filter((row) => row.kind === 'recent'));
+  if (searching) {
+    results = treeRows(state, { ...view, query: search.value });
+    renderResults();
+  } else {
+    results = [];
+    renderTree(rows);
+  }
 
   const input = tree.querySelector('input.rename');
   if (input) {
     input.scrollIntoView({ block: 'nearest' });
     input.focus();
     input.select();
-  }
-  if (activeIndex === -1) {
-    scrolledTo = null;
-  } else if (scrolledTo !== activeBoardId) {
-    scrolledTo = activeBoardId;
-    elements[activeIndex].scrollIntoView({ block: 'nearest' });
+  } else if (focused) {
+    treeItems().find((row) => rowKey(row) === focused)?.focus();
   }
 }
 
@@ -239,8 +370,37 @@ window.addEventListener('blur', endDrag);
 
 backButton.addEventListener('click', () => window.keeper.back());
 forwardButton.addEventListener('click', () => window.keeper.forward());
-document.querySelector('#toggle-sidebar').addEventListener('click', () => {
+toggleButton.addEventListener('click', () => {
   window.keeper.setSidebar({ collapsed: !state?.sidebarCollapsed });
+});
+
+// The shown board's signal in the top bar, and the loading bar along its lower edge.
+function showBoardState() {
+  const known = Object.hasOwn(state.boards, activeBoardId);
+  let kind = null;
+  if (known && memory.loading === activeBoardId) kind = 'loading';
+  else if (known && state.boards[activeBoardId].protected && !memory.unlocked.includes(activeBoardId)) kind = 'protected';
+  else if (known && memory.recent.includes(activeBoardId)) kind = 'cached';
+  boardState.dataset.kind = kind ?? '';
+  boardState.querySelector('.text').textContent = kind ? t(`top.${kind}`) : '';
+  document.body.classList.toggle('loading', kind === 'loading');
+}
+
+const isDark = () => state.theme === 'dark' || (state.theme === 'system' && darkScheme.matches);
+
+// The footer's buttons: the language to switch to, and whether the dark look is on.
+function updateFooter() {
+  const other = language === 'de' ? 'en' : 'de';
+  const name = t('footer.language', { language: t(`language.${other}`) });
+  languageButton.setAttribute('aria-label', name);
+  languageButton.title = name;
+  themeButton.setAttribute('aria-pressed', String(isDark()));
+}
+
+languageButton.addEventListener('click', () => window.keeper.setLanguage(language === 'de' ? 'en' : 'de'));
+themeButton.addEventListener('click', () => window.keeper.setTheme(isDark() ? 'light' : 'dark'));
+darkScheme.addEventListener('change', () => {
+  if (state) updateFooter();
 });
 
 // The top bar's buttons and the dialog act on the shown board.
@@ -347,6 +507,7 @@ document.querySelector('#save-offer-dismiss').addEventListener('click', () => an
 // `prompt` is the shown board's password prompt: `{offer, message}`.
 // `frame` is what surrounds the boards: `{canBack, canForward, fullScreen}`.
 window.keeper.onState((newState, boardId, prompt, frame) => {
+  memory = { recent: frame.recent ?? [], loading: frame.loading ?? null, unlocked: frame.unlocked ?? [] };
   if (boardId !== activeBoardId) showStatus(null);
   applyLanguage(newState.language);
   document.documentElement.dataset.theme = newState.theme;
@@ -362,37 +523,135 @@ window.keeper.onState((newState, boardId, prompt, frame) => {
   document.body.classList.toggle('full-screen', frame.fullScreen);
   applySidebar();
   updateActions();
+  showBoardState();
+  updateFooter();
   render();
+  if (searchWanted && !state.sidebarCollapsed) focusSearch();
 });
 window.keeper.onRename(startRename);
 
+// ⌘K, from the menu: once the sidebar is open.
+function focusSearch() {
+  searchWanted = Boolean(state?.sidebarCollapsed);
+  if (searchWanted) return;
+  search.focus();
+  search.select();
+}
+window.keeper.onFocusSearch(focusSearch);
+document.querySelector('#rail-search').addEventListener('click', () => {
+  searchWanted = true;
+  window.keeper.setSidebar({ collapsed: false });
+});
+rail.addEventListener('click', (event) => {
+  const button = event.target.closest('.rail-board');
+  if (button) window.keeper.openBoard(button.dataset.id);
+});
+
+// `[` opens and closes the sidebar, but only from within it and never while typing. On a German
+// keyboard it is typed with ⌥5. In the Miro page it is the page's own: this page never sees it.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== '[' || event.metaKey || event.ctrlKey || event.isComposing || !state) return;
+  const target = document.activeElement;
+  if (!sidebar.contains(target) || target.matches('input, textarea, select') || target.isContentEditable) return;
+  event.preventDefault();
+  toggleButton.focus(); // the one control there in both states, so that `[` works again
+  window.keeper.setSidebar({ collapsed: !state.sidebarCollapsed });
+});
+
 search.addEventListener('input', () => {
   scrolledTo = null;
+  selected = 0;
   render();
 });
+// ↑ ↓ choose a result, Enter opens it, Esc clears the field and brings the tree back.
 search.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  search.value = '';
-  scrolledTo = null;
-  render();
+  if (event.isComposing) return;
+  if (event.key === 'Escape') {
+    search.value = '';
+    scrolledTo = null;
+    render();
+    return;
+  }
+  if (results.length === 0) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    selected += event.key === 'ArrowDown' ? 1 : -1;
+    renderResults();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    window.keeper.openBoard(results[selected].id);
+  }
 });
+
+// The trees: ↑ ↓ move, → opens a folder or goes into it, ← closes it or goes up, Enter opens.
+function treeKey(event) {
+  const row = event.target.closest?.('.row');
+  if (!row || event.target !== row || event.altKey || event.metaKey || event.ctrlKey) return;
+  const items = treeItems();
+  const at = items.indexOf(row);
+  const { kind, id } = row.dataset;
+  const depth = Number(row.dataset.depth);
+  const isOpen = row.classList.contains('open');
+  const siblingsAfter = [...row.parentElement.children].slice([...row.parentElement.children].indexOf(row) + 1);
+  const before = [...row.parentElement.children].slice(0, [...row.parentElement.children].indexOf(row)).reverse();
+  switch (event.key) {
+    case 'ArrowDown': focusRow(items[at + 1]); break;
+    case 'ArrowUp': focusRow(items[at - 1]); break;
+    case 'Home': focusRow(items[0]); break;
+    case 'End': focusRow(items.at(-1)); break;
+    case 'ArrowRight':
+      if (kind !== 'folder') break;
+      if (!isOpen) window.keeper.toggleFolder(id);
+      else if (Number(siblingsAfter[0]?.dataset.depth) > depth) focusRow(siblingsAfter[0]);
+      break;
+    case 'ArrowLeft':
+      if (kind === 'folder' && isOpen) window.keeper.toggleFolder(id);
+      else focusRow(before.find((other) => Number(other.dataset.depth) === depth - 1));
+      break;
+    case 'Enter':
+      if (kind === 'folder') window.keeper.toggleFolder(id);
+      else window.keeper.openBoard(id);
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+}
+tree.addEventListener('keydown', treeKey);
+recentList.addEventListener('keydown', treeKey);
+for (const container of [tree, recentList]) {
+  container.addEventListener('focusin', (event) => {
+    const row = event.target.closest('.row');
+    if (row && row.getAttribute('role') === 'treeitem') {
+      tabStops.set(container, rowKey(row));
+      setTabStop(container);
+    }
+  });
+}
 
 document.querySelector('#new-folder').addEventListener('click', async () => {
   startRename(await window.keeper.addFolder(null));
 });
 
-tree.addEventListener('click', (event) => {
+function rowClick(event) {
   const row = event.target.closest('.row');
-  if (row?.dataset.kind === 'board') window.keeper.openBoard(row.dataset.id);
-  if (row?.dataset.kind === 'folder') window.keeper.toggleFolder(row.dataset.id);
-});
+  if (!row) return;
+  if (row.dataset.kind === 'folder') window.keeper.toggleFolder(row.dataset.id);
+  else window.keeper.openBoard(row.dataset.id);
+}
+tree.addEventListener('click', rowClick);
+recentList.addEventListener('click', rowClick);
 
-tree.addEventListener('contextmenu', (event) => {
+function rowMenu(event) {
   if (event.target.closest('input')) return;
   event.preventDefault();
   const row = event.target.closest('.row');
   if (!row) window.keeper.showMenu('root', null);
-  else if (row.dataset.kind !== 'heading') window.keeper.showMenu(row.dataset.kind, row.dataset.id);
+  else window.keeper.showMenu(row.dataset.kind === 'folder' ? 'folder' : 'board', row.dataset.id);
+}
+tree.addEventListener('contextmenu', rowMenu);
+recentList.addEventListener('contextmenu', (event) => {
+  if (event.target.closest('.row')) rowMenu(event);
 });
 
 tree.addEventListener('dragstart', (event) => {

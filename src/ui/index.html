@@ -16,16 +16,33 @@
       </div>
       <div class="search">
         <span class="search-icon" data-icon="search"></span>
-        <input id="search" type="search" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" spellcheck="false">
-        <kbd data-i18n="search.shortcut"></kbd>
+        <input id="search" type="search" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" spellcheck="false" autocomplete="off" aria-controls="tree">
+        <kbd id="search-hint" data-i18n="search.shortcut"></kbd>
       </div>
+      <!-- Collapsed, the rail keeps the search and the boards in memory as initials. -->
+      <button id="rail-search" class="icon-button" type="button" data-icon="search" data-i18n-title="search.label" data-i18n-aria-label="search.label"></button>
+      <nav id="rail" data-i18n-aria-label="tree.recent"></nav>
       <div class="tree-area">
-        <div class="section">
+        <div id="recent-section" class="section">
+          <span data-i18n="tree.recent"></span>
+          <span class="hint" data-i18n="tree.recentHint"></span>
+        </div>
+        <div id="recent" role="tree" data-i18n-aria-label="tree.recent"></div>
+        <div id="all-section" class="section">
           <span data-i18n="tree.all"></span>
           <button id="new-folder" class="icon-button" type="button" data-icon="plus" data-i18n-title="folder.new" data-i18n-aria-label="folder.new"></button>
         </div>
-        <div id="tree"></div>
+        <div id="results-section" class="section" role="status"></div>
+        <div id="tree" role="tree" data-i18n-aria-label="tree.all"></div>
       </div>
+      <footer>
+        <span class="legend">
+          <span class="dot"></span><span data-i18n="legend.cached"></span>
+          <span class="legend-lock" data-icon="lock"></span><span data-i18n="legend.protected"></span>
+        </span>
+        <button id="language" class="footer-button" type="button" data-i18n="language.code"></button>
+        <button id="theme" class="icon-button" type="button" data-icon="theme" data-i18n-title="footer.dark" data-i18n-aria-label="footer.dark" aria-pressed="false"></button>
+      </footer>
       <div id="resizer"></div>
     </aside>
     <header>
@@ -34,6 +51,7 @@
         <button id="forward" class="icon-button" type="button" data-icon="forward" data-i18n-title="nav.forward.title" data-i18n-aria-label="nav.forward" disabled></button>
       </span>
       <span id="breadcrumb"></span>
+      <span id="board-state"><span class="dot"></span><span class="text"></span></span>
       <span id="status" role="status"></span>
       <span id="save-offer" hidden>
         <span data-i18n="offer.question"></span>
@@ -42,6 +60,7 @@
       </span>
       <button id="copy-invite" class="button" type="button" data-i18n="top.copyInvite" data-i18n-title="top.copyInvite" data-i18n-narrow="top.copyInviteNarrow" disabled></button>
       <button id="edit-password" class="button" type="button" data-i18n="top.editPassword" disabled></button>
+      <span id="loading-bar" class="loading-bar"></span>
     </header>
     <!-- The Miro view lies over this space. -->
     <main></main>

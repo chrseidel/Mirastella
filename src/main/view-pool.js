@@ -1,7 +1,9 @@
 // The Miro views kept loaded, by key: a board id, or the one key of Miro home.
 // No Electron here: `create(key)` makes a view, `destroy(view)` releases it, and
 // `show(view, previous)` puts it on screen in place of `previous` (null if there is none).
-function createViewPool({ max, create, destroy, show }) {
+// At most `max` views whose key `counts(key)` are kept, the shown one included if it counts;
+// the others (Miro home) are kept besides them.
+function createViewPool({ max, create, destroy, show, counts = () => true }) {
   const entries = new Map(); // key -> view, least recently shown first
   let shown = null;
   let stale = false; // the shown view was discarded, but stays on screen until another is shown
@@ -16,9 +18,13 @@ function createViewPool({ max, create, destroy, show }) {
 
   // Never the shown view: it is the most recently shown one.
   function trim() {
-    for (const [key, view] of entries) {
-      if (entries.size <= max) return;
-      if (view !== shown) drop(key);
+    let counted = [...entries.keys()].filter(counts).length;
+    for (const [key, view] of [...entries]) {
+      if (counted <= max) return;
+      if (view !== shown && counts(key)) {
+        drop(key);
+        counted -= 1;
+      }
     }
   }
 
@@ -40,7 +46,8 @@ function createViewPool({ max, create, destroy, show }) {
     return { view, created };
   }
 
-  // The view's page now shows what `key` names. False when the view is gone (or was never here).
+  // The view's page now shows what `key` names. False when the view is gone (or was never here,
+// or has to make way).
   function rekey(view, key) {
     const old = keyOf(view);
     if (old === undefined) return false;
@@ -54,7 +61,8 @@ function createViewPool({ max, create, destroy, show }) {
     const order = [...entries].map(([other, value]) => (other === old ? [key, value] : [other, value]));
     entries.clear();
     for (const [other, value] of order) entries.set(other, value);
-    return true;
+    trim(); // the view itself may be the one to go
+    return entries.get(key) === view;
   }
 
   // Forgets a view, so that the next show of its key creates a new one.
@@ -88,7 +96,7 @@ function createViewPool({ max, create, destroy, show }) {
     all,
     keyOf,
     get: (key) => entries.get(key),
-    keys: () => [...entries.keys()],
+    keys: () => [...entries.keys()].reverse(), // the most recently shown first
     get shown() {
       return shown;
     },

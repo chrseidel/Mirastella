@@ -15,7 +15,7 @@ exports.tests = (temp) => {
   const shown = () => keeper.view.webContents;
   const board = (id) => keeper.getState().boards[id];
   const children = () => keeper.win.contentView.children;
-  const activeRows = () => ui(`[...document.querySelectorAll('.row.active .label')].map((label) => label.textContent)`);
+  const activeRows = () => ui(`[...document.querySelectorAll('#tree .row.active .label')].map((label) => label.textContent)`);
   const click = (label) => ui(`[...document.querySelectorAll('#tree .row')]
     .find((row) => row.querySelector('.label')?.textContent === ${JSON.stringify(label)}).click()`);
   const settled = (target) => waitFor(() => shown().getURL() === target && !shown().isLoading(), target);
@@ -114,24 +114,24 @@ exports.tests = (temp) => {
       assert.equal(shown(), contents['a=']);
     }],
 
-    ['opening a sixth board destroys the least recently shown', async () => {
+    ['opening a sixth board destroys the least recently shown; Miro home does not count', async () => {
       await open('c=');
       await open('d=');
-      assert.equal(contents.home.isDestroyed(), false);
-      await open('e='); // home was shown longest ago
-      await gone('home');
+      await open('e=');
       await ui('window.keeper.openBoard("a=")');
       await waitFor(() => shown() === contents['a='], 'board a');
+      assert.equal(contents.home.isDestroyed(), false, 'home is kept besides five boards');
       await open('f='); // b is now the oldest
       await gone('b=');
-      for (const id of ['a=', 'c=', 'd=', 'e=', 'f=']) assert.equal(contents[id].isDestroyed(), false, id);
-      assert.equal(keeper.views().length, 5);
+      for (const id of ['home', 'a=', 'c=', 'd=', 'e=', 'f=']) assert.equal(contents[id].isDestroyed(), false, id);
+      assert.equal(keeper.views().length, 6);
       await ui('window.keeper.openBoard("a=")');
       await waitFor(() => shown() === contents['a='], 'board a');
       assert.equal(await inPage(shown(), 'window.marker'), 'kept');
       await ui('window.keeper.openBoard("b=")');
       await waitFor(() => shown() !== contents['a='] && shown().getURL() === link('b='), 'a reloaded board b');
       await gone('c=');
+      assert.equal(contents.home.isDestroyed(), false);
     }],
 
     ['removing a board destroys its view, shown or hidden', async () => {

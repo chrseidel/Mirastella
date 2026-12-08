@@ -22,7 +22,7 @@ const { setApplicationMenu } = require('./menu');
 
 const HOME = 'https://miro.com/app/';
 const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
-const MAX_LOADED = 5;
+const MAX_LOADED = 5; // boards; Miro home is kept besides them
 const HEADER_HEIGHT = 52; // --top-height in src/ui/tokens.css: the top bar, which stands in for the title bar
 const RAIL_WIDTH = 52; // --nav-collapsed: the collapsed sidebar, below the top bar
 const LIGHT_SIZE = 14; // the height of a traffic light button
@@ -103,9 +103,12 @@ function createApp({
   const ses = miroSession({ partition, handleHttps });
   const releases = new Map(); // view -> its `release`
   const byContents = new Map(); // webContents -> view
-  // view -> its password prompt: { flow, queue, offer: {boardId, password}|null, message: {boardId, key}|null }.
+  // view -> its password prompt: { flow, queue, offer: {boardId, password}|null, message: {boardId, key}|null,
+  // prompted: the board whose prompt it showed and has not passed yet, or null }.
   // A typed password waits here for Save; it never goes to the UI.
   const prompts = new Map();
+  const busy = new Set(); // views whose page is loading, or has not started yet
+  const unlocked = new Set(); // boards whose prompt was passed in this run; never saved
 
   function bounds() {
     const [width, height] = win.getContentSize();
@@ -123,12 +126,18 @@ function createApp({
       offscreen,
       onPage: (url, title) => pageChanged(view, url, title),
       onBroken: () => pool.discard(view),
+      onLoading: (on) => {
+        if (on) busy.add(view);
+        else busy.delete(view);
+        if (view === pool.shown) notify();
+      },
     });
+    busy.add(view);
     view.setVisible(false);
     view.setBounds(bounds());
     releases.set(view, release);
     byContents.set(view.webContents, view);
-    prompts.set(view, { flow: createPromptFlow(), queue: Promise.resolve(), offer: null, message: null });
+    prompts.set(view, { flow: createPromptFlow(), queue: Promise.resolve(), offer: null, message: null, prompted: null });
     return view;
   }
 
@@ -136,6 +145,7 @@ function createApp({
     if (!win.isDestroyed()) win.contentView.removeChildView(view);
     byContents.delete(view.webContents);
     prompts.delete(view); // and with it any offer
+    busy.delete(view);
     releases.get(view)();
     releases.delete(view);
   }
@@ -150,7 +160,19 @@ function createApp({
     }
   }
 
-  const pool = createViewPool({ max: MAX_LOADED, create: createView, destroy: destroyView, show: showView });
+  const pool = createViewPool({
+    max: MAX_LOADED, counts: (key) => key !== HOME_KEY, create: createView, destroy: destroyView, show: showView,
+  });
+
+  // The boards in memory, the shown one first: what "Recent" lists and the dots mark.
+  const recent = () => pool.keys().filter((key) => typeof key === 'string' && Object.hasOwn(state.boards, key));
+
+  // The shown board while its page loads, or null.
+  function loading() {
+    const view = pool.shown;
+    const key = view && busy.has(view) ? pool.keyOf(view) : null;
+    return typeof key === 'string' && Object.hasOwn(state.boards, key) ? key : null;
+  }
 
   // The board id a view's page shows, or null for Miro home and any other page.
   const boardOf = (contents) => {
@@ -175,7 +197,14 @@ function createApp({
 
   function notify() {
     if (win.isDestroyed()) return;
-    const frame = { canBack: history.canBack(), canForward: history.canForward(), fullScreen };
+    const frame = {
+      canBack: history.canBack(),
+      canForward: history.canForward(),
+      fullScreen,
+      recent: recent(),
+      loading: loading(),
+      unlocked: [...unlocked],
+    };
     win.webContents.send('state', ipc.uiState(), activeBoardId, promptUi(), frame);
   }
 
@@ -232,6 +261,7 @@ function createApp({
     const entry = prompts.get(view);
     if (!entry) return;
     entry.flow.navigated(boardId);
+    if (entry.prompted !== boardId) entry.prompted = null;
     if (entry.offer?.boardId !== boardId) entry.offer = null;
     if (entry.message?.boardId !== boardId) entry.message = null;
   }
@@ -251,8 +281,22 @@ function createApp({
     const current = () => prompts.get(view) === entry && currentBoard(view) === boardId;
     if (!current()) return;
     if (kind === 'typed') return void entry.flow.typed(boardId, value);
-    if (kind === 'ready') return answerPrompt(view, entry, boardId, entry.flow.boardReady(boardId));
-    const secret = Object.hasOwn(state.boards, boardId) ? state.boards[boardId].secret : null;
+    if (kind === 'ready') {
+      if (entry.prompted === boardId) {
+        entry.prompted = null;
+        unlocked.add(boardId);
+        notify();
+      }
+      return answerPrompt(view, entry, boardId, entry.flow.boardReady(boardId));
+    }
+    // A board that asks for a password is protected, whether or not one is saved.
+    entry.prompted = boardId;
+    const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : null;
+    if (board && !board.protected) {
+      board.protected = true;
+      commit();
+    }
+    const secret = board?.secret ?? null;
     const saved = secret ? await vault.open(secret) : null;
     if (current()) answerPrompt(view, entry, boardId, entry.flow.promptShown(boardId, saved));
   }
@@ -315,9 +359,8 @@ function createApp({
     notify();
   }
 
-  // A loaded view comes back as it was left: it is not reloaded, so no navigation reports it.
-  function activate(view) {
-    const boardId = parseBoardUrl(view.webContents.getURL())?.boardId ?? null;
+  // `boardId` (null: no board) is now the shown one.
+  function arrive(boardId) {
     const switched = boardId !== activeBoardId;
     activeBoardId = boardId;
     if (boardId && Object.hasOwn(state.boards, boardId)) {
@@ -330,12 +373,17 @@ function createApp({
     notify();
   }
 
+  // A loaded view comes back as it was left: it is not reloaded, so no navigation reports it.
+  const activate = (view) => arrive(parseBoardUrl(view.webContents.getURL())?.boardId ?? null);
+
   // Shows the view of `key`, made if need be. Returns `{view, created}`; a new view is still empty.
+  // A known board is shown at once, loading; anything else once its page reports itself.
   function showKey(key) {
     const shown = pool.show(key);
     history.visit(key === HOME_KEY ? null : key);
-    if (shown.created) notify();
-    else activate(shown.view);
+    if (!shown.created) activate(shown.view);
+    else if (typeof key === 'string' && Object.hasOwn(state.boards, key)) arrive(key);
+    else notify();
     return shown;
   }
 
@@ -397,6 +445,19 @@ function createApp({
     notify();
     if (boardId !== null) return openBoard(boardId);
   }
+  // ⌃1 to ⌃5: the board at that place in Recent; ⌃2 is the one shown before.
+  function openRecent(number) {
+    const boardId = recent()[number - 1];
+    if (boardId) return openBoard(boardId);
+  }
+
+  // ⌘K: the search field, in a sidebar opened for it.
+  function focusSearch() {
+    if (state.sidebarCollapsed) changeSidebar({ collapsed: false });
+    win.webContents.focus();
+    win.webContents.send('focus-search');
+  }
+
   const back = () => step('back');
   const forward = () => step('forward');
 
@@ -423,6 +484,8 @@ function createApp({
   function buildMenu() {
     setApplicationMenu(t, { language: language(), theme: state.theme }, {
       toggleSidebar: () => changeSidebar({ collapsed: !state.sidebarCollapsed }),
+      focusSearch,
+      openRecent,
       setLanguage: changeLanguage,
       setTheme: changeTheme,
       back,

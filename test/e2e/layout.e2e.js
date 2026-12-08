@@ -52,10 +52,11 @@ exports.tests = (temp) => {
   const released = () => waitFor(() => keeper.view.getVisible(), 'the view after the drag');
 
   return [
-    ['the top bar has the breadcrumb at its left and the buttons at its right end; there is no footer', async () => {
+    ['the top bar has the breadcrumb at its left and the buttons at its right end; the footer is the sidebar\'s', async () => {
       await start();
       await viewStartsAt(232);
-      assert.equal(await ui('document.querySelector("footer")'), null);
+      assert.equal(await ui('document.querySelector("footer").parentElement.tagName'), 'ASIDE');
+      assert.equal((await box('footer')).bottom, HEIGHT);
       for (const id of ['breadcrumb', 'status', 'copy-invite', 'edit-password']) {
         assert.equal(await ui(`document.querySelector('#${id}').closest('header') !== null`), true, id);
       }

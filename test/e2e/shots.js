@@ -1,6 +1,8 @@
 // `npm run shots`: pictures of the app with invented demo data (the concept's tree), offline, in a
 // hidden window on a temporary directory. Writes PNGs to dist/shots/: light and dark, German and
-// English, sidebar open and collapsed, at 1440x900 and at the minimum width.
+// English, sidebar open and collapsed, at 1440x900 and at the minimum width, with five boards in
+// memory as in figure 1 (Roadmap 2027 unlocked); then search results, a locked board and a board
+// that is loading.
 // The traffic lights are native and never in a capture: grey stand-ins mark where they are.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -37,7 +39,7 @@ setTimeout(() => {
   finish(1);
 }, 120_000);
 
-// The concept's tree. `protected` boards show a lock once Task 4 draws it.
+// The concept's tree. Boards marked `!` are protected.
 const TREE = [
   ['Workshops', [
     ['2026 Q4', ['Kick-off Kunde Nordwerk', 'Retro Sprint 48', '!Stakeholder-Map', 'Brainstorm Namensfindung']],
@@ -49,6 +51,10 @@ const TREE = [
 ];
 const OPEN = ['Workshops', '2026 Q4', 'Produkt'];
 const SHOWN = 'Retro Sprint 48';
+// Opened in this order, so that Recent is as in figure 1.
+const RECENT = ['Moodboard Messe', 'Brainstorm Namensfindung', 'Roadmap 2027', 'Kick-off Kunde Nordwerk', SHOWN];
+const PASSWORD = 'open sesame'; // what the locked stand-in page takes
+const LOCKED_PAGE = fs.readFileSync(path.join(__dirname, 'fixtures', 'locked.html'), 'utf8');
 
 function demoLibrary() {
   const state = createLibrary();
@@ -112,7 +118,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Offscreen, a view is laid out at the size of the window, not of its bounds: emulation sets its size,
 // and its picture is the top left part of the capture.
 async function captureView(view) {
-  if (!view || !view.getVisible()) return null;
+  // A page still on its way has nothing to capture: the board area shows through.
+  if (!view || !view.getVisible() || view.webContents.getURL() === '') return null;
   const { width, height } = view.getBounds();
   view.webContents.enableDeviceEmulation({
     screenPosition: 'desktop', screenSize: { width, height }, viewPosition: { x: 0, y: 0 },
@@ -176,6 +183,9 @@ async function main() {
   const { state, titles } = demoLibrary();
   store.save(path.join(dir, 'library.json'), state);
 
+  const ids = new Map([...titles].map(([id, title]) => [title, id]));
+  const locked = new Set(['Roadmap 2027', 'Stakeholder-Map']); // these show a password prompt
+  let releaseSlow = null; // holds back the page of the board that is shown loading
   const keeper = createApp({
     userDataDir: dir,
     partition: 'shots', // in memory
@@ -188,13 +198,35 @@ async function main() {
     handleHttps: (request) => {
       const match = /^\/app\/board\/([^/]+)\/$/.exec(new URL(request.url).pathname);
       const title = match && titles.get(decodeURIComponent(match[1]));
-      return new Response(boardPage(title ?? 'Miro'), { headers: { 'content-type': 'text/html' } });
+      const page = (html) => new Response(html, { headers: { 'content-type': 'text/html' } });
+      if (locked.has(title)) return page(LOCKED_PAGE.replace('Locked Board - Miro', `${title} - Miro`));
+      if (title === 'Kampagnenplan') return new Promise((resolve) => { releaseSlow = () => resolve(page(boardPage(title))); });
+      return page(boardPage(title ?? 'Miro'));
     },
   });
   const ui = (code) => keeper.win.webContents.executeJavaScript(code, true);
   await waitFor(() => keeper.view && !keeper.view.webContents.isLoading() && keeper.view.webContents.getURL() !== '',
     'the board');
   await waitFor(() => ui('Boolean(document.querySelector("#breadcrumb .title"))'), 'the first state');
+
+  // Fills Recent as in figure 1. Roadmap 2027 is unlocked on the way, as a user would.
+  const shownTitle = () => keeper.view && titles.get(keeper.boardOf(keeper.view.webContents));
+  const settled = (title) => waitFor(() => shownTitle() === title && !keeper.view.webContents.isLoading(), title);
+  for (const title of RECENT) {
+    await keeper.openBoard(ids.get(title));
+    await settled(title);
+    if (!locked.has(title)) continue;
+    const view = keeper.view.webContents;
+    await waitFor(() => view.executeJavaScript('Boolean(document.querySelector("[data-testid=rtb-password-access-input__input]"))'),
+      'the password prompt');
+    await view.executeJavaScript(`{
+      document.querySelector('[data-testid="rtb-password-access-input__input"]').value = ${JSON.stringify(PASSWORD)};
+      document.querySelector('[data-testid="rtb-password-access-input__set-btn"]').click();
+    } null`);
+    await waitFor(() => ui(`Boolean(document.querySelector('#recent .row[data-id="${ids.get(title)}"] .icon-lockOpen'))`),
+      'the open lock');
+    await ui(`window.keeper.answerOffer(${JSON.stringify(ids.get(title))}, false)`);
+  }
 
   const painter = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
   await painter.loadURL('about:blank');
@@ -242,6 +274,35 @@ async function main() {
     await waitFor(() => keeper.view.getVisible(), 'the dialog closed');
     written.push(`de-${theme}-offer-1440.png`, `de-${theme}-dialog-1440.png`);
   }
+
+  // Search results, as in figure 3.
+  for (const theme of ['light', 'dark']) {
+    await ui(`window.keeper.setTheme('${theme}')`);
+    await ui(`{ const input = document.querySelector('#search'); input.value = 'retro';
+      input.dispatchEvent(new Event('input')); input.focus(); } null`);
+    await pause(400);
+    fs.writeFileSync(path.join(OUT, `de-${theme}-search-1440.png`), await compose(painter, keeper));
+    await ui(`{ const input = document.querySelector('#search'); input.value = '';
+      input.dispatchEvent(new Event('input')); input.blur(); } null`);
+    written.push(`de-${theme}-search-1440.png`);
+  }
+  // A protected board that is not unlocked, as in figure 2 (the card in the board area comes later).
+  await ui("window.keeper.setTheme('dark')");
+  await keeper.openBoard(ids.get('Stakeholder-Map'));
+  await settled('Stakeholder-Map');
+  await pause(600);
+  fs.writeFileSync(path.join(OUT, 'de-dark-protected-1440.png'), await compose(painter, keeper));
+  written.push('de-dark-protected-1440.png');
+  // A board that is loading: the oldest board falls out of Recent.
+  for (const theme of ['dark', 'light']) {
+    await ui(`window.keeper.setTheme('${theme}')`);
+    if (theme === 'dark') keeper.openBoard(ids.get('Kampagnenplan'));
+    await waitFor(() => ui('document.body.classList.contains("loading")'), 'the loading state');
+    await pause(400);
+    fs.writeFileSync(path.join(OUT, `de-${theme}-loading-1440.png`), await compose(painter, keeper));
+    written.push(`de-${theme}-loading-1440.png`);
+  }
+  releaseSlow?.();
 
   nativeTheme.themeSource = 'system';
   console.log(`wrote ${written.length} pictures to ${OUT}:\n${written.join('\n')}`);

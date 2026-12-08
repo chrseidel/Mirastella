@@ -7,6 +7,7 @@ const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name)
 const BOARD_PAGE = fixture('board.html');
 const UNLOAD_PAGE = fixture('unload.html'); // served for board `busy=`; board `fail=` fails to load
 const LOCKED_PAGE = fixture('locked.html'); // served for boards whose id starts with `locked`
+const SLOW_MS = 1500; // boards whose id starts with `slow` answer this late
 // Board `framed=` holds the locked page in a frame of another origin.
 const FRAMED_PAGE = '<title>Framed - Miro</title><iframe src="https://elsewhere.test/locked"></iframe>';
 const html = (body) => new Response(body, { headers: { 'content-type': 'text/html' } });
@@ -53,6 +54,9 @@ async function startApp(userDataDir, { officialSettings, answer = false, encrypt
       if (url.pathname === '/app/board/fail=/') return Response.error();
       if (url.pathname.startsWith('/app/board/locked')) return html(LOCKED_PAGE);
       if (url.pathname === '/app/board/framed=/') return html(FRAMED_PAGE);
+      if (url.pathname.startsWith('/app/board/slow')) {
+        return new Promise((resolve) => setTimeout(() => resolve(html(BOARD_PAGE)), SLOW_MS));
+      }
       return html(url.pathname === '/app/board/busy=/' ? UNLOAD_PAGE : BOARD_PAGE);
     },
   });

@@ -12,7 +12,7 @@ const ICON_PARTS = {
   ],
   lockOpen: [
     ['rect', { x: 3, y: 7, width: 10, height: 7, rx: 1.75 }],
-    ['path', { d: 'M5.25 7V5a2.75 2.75 0 0 1 5.4-.75' }],
+    ['path', { d: 'M5.25 7V3.75a2.75 2.75 0 0 1 5.5 0v.5' }], // raised, so that it reads as open at 12 px
   ],
   search: [
     ['circle', { cx: 7, cy: 7, r: 4.5 }],
