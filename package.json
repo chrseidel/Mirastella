@@ -1,0 +1,15 @@
+{
+  "name": "boardkeeper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/main/main.js",
+  "scripts": {
+    "test": "node --test test/unit/*.test.js",
+    "e2e": "electron test/e2e/run.js",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.6.1"
+  }
+}
