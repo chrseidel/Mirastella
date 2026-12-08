@@ -1,0 +1,253 @@
+// `npm run shots`: pictures of the app with invented demo data (the concept's tree), offline, in a
+// hidden window on a temporary directory. Writes PNGs to dist/shots/: light and dark, German and
+// English, sidebar open and collapsed, at 1440x900 and at the minimum width.
+// The traffic lights are native and never in a capture: grey stand-ins mark where they are.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { app, BrowserWindow, nativeTheme } = require('electron');
+const { createLibrary, addFolder, recordBoard } = require('../../src/core/library');
+const store = require('../../src/core/store');
+const { createApp } = require('../../src/main/main');
+
+const OUT = path.join(__dirname, '../../dist/shots');
+const HEIGHT = 900;
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'boardkeeper-shots-'));
+
+app.setPath('userData', path.join(temp, 'electron'));
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND'); // nothing leaves the machine
+app.commandLine.appendSwitch('use-mock-keychain');
+app.dock?.hide();
+app.on('window-all-closed', () => {});
+
+function finish(code) {
+  fs.rmSync(temp, { recursive: true, force: true });
+  app.exit(code);
+}
+process.on('uncaughtException', (error) => {
+  console.error(error);
+  finish(1);
+});
+process.on('unhandledRejection', (error) => {
+  console.error(error);
+  finish(1);
+});
+setTimeout(() => {
+  console.error('shots timed out');
+  finish(1);
+}, 120_000);
+
+// The concept's tree. `protected` boards show a lock once Task 4 draws it.
+const TREE = [
+  ['Workshops', [
+    ['2026 Q4', ['Kick-off Kunde Nordwerk', 'Retro Sprint 48', '!Stakeholder-Map', 'Brainstorm Namensfindung']],
+    ['Vorlagen', ['Retro-Vorlage', 'Lean Canvas', 'Dot-Voting']],
+  ]],
+  ['Produkt', ['!Roadmap 2027', 'User Journey Onboarding', ['Architektur', ['Systemlandschaft', 'API-Übersicht']]]],
+  ['Marketing', ['Kampagnenplan', 'Moodboard Messe']],
+  ['Archiv', ['Retro Sprint 40', 'Q3 Planung']],
+];
+const OPEN = ['Workshops', '2026 Q4', 'Produkt'];
+const SHOWN = 'Retro Sprint 48';
+
+function demoLibrary() {
+  const state = createLibrary();
+  const titles = new Map(); // board id -> title
+  let count = 0;
+  function add(entries, parentId) {
+    for (const entry of entries) {
+      if (typeof entry === 'string') {
+        const title = entry.replace(/^!/, '');
+        const id = `demo${++count}=`;
+        recordBoard(state, { id, title, folderId: parentId });
+        state.boards[id].protected = entry.startsWith('!');
+        titles.set(id, title);
+        if (title === SHOWN) state.lastBoardId = id;
+      } else {
+        const [name, children] = entry;
+        const folderId = addFolder(state, name, parentId);
+        if (OPEN.includes(name)) state.expanded.push(folderId);
+        add(children, folderId);
+      }
+    }
+  }
+  for (const [name, children] of TREE) add([[name, children]], null);
+  recordBoard(state, { id: 'demo-inbox=', title: 'Notizen Kundentermin' });
+  titles.set('demo-inbox=', 'Notizen Kundentermin');
+  state.importOffered = true;
+  return { state, titles };
+}
+
+// A stand-in for a Miro board: a dotted canvas with the board's name.
+function boardPage(title) {
+  const text = title.replace(/[<&>]/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<!doctype html><meta charset="utf-8"><title>${text} - Miro</title>
+<style>
+  :root { color-scheme: light dark; --bg: #FAFAF8; --dot: #DAD9D4; --text: #1E1E1B; --muted: #65645E; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1F1F1D; --dot: #34342F; --text: #EDEDE9; --muted: #A09F98; } }
+  body { margin: 0; height: 100vh; display: grid; place-content: center; text-align: center; font: 13px system-ui;
+    color: var(--text); background: var(--bg) radial-gradient(circle, var(--dot) 1px, transparent 1.5px) 0 0 / 22px 22px; }
+  small { display: block; margin-bottom: 6px; font-size: 9px; letter-spacing: .12em; color: var(--muted); }
+  b { font-size: 17px; font-weight: 600; }
+</style>
+<small>MIRO-BOARD (STAND-IN)</small><b>${text}</b>`;
+}
+
+const fakeSafeStorage = {
+  isAsyncEncryptionAvailable: async () => false,
+  encryptStringAsync: async () => { throw new Error('none'); },
+  decryptStringAsync: async () => { throw new Error('none'); },
+};
+
+async function waitFor(check, what, ms = 10_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await check()) return;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Offscreen, a view is laid out at the size of the window, not of its bounds: emulation sets its size,
+// and its picture is the top left part of the capture.
+async function captureView(view) {
+  if (!view || !view.getVisible()) return null;
+  const { width, height } = view.getBounds();
+  view.webContents.enableDeviceEmulation({
+    screenPosition: 'desktop', screenSize: { width, height }, viewPosition: { x: 0, y: 0 },
+    deviceScaleFactor: 0, viewSize: { width, height }, scale: 1,
+  });
+  await pause(400);
+  return view.webContents.capturePage();
+}
+
+// Draws the UI, the Miro view at its place, and stand-ins for the traffic lights into one PNG.
+async function compose(painter, keeper) {
+  const [width, height] = keeper.win.getContentSize();
+  const ui = await keeper.win.webContents.capturePage();
+  const view = await captureView(keeper.view);
+  const layers = {
+    width,
+    height,
+    ui: ui.toDataURL(),
+    view: view?.toDataURL() ?? null,
+    bounds: keeper.view?.getBounds() ?? null,
+    lights: keeper.win.isFullScreen() ? null : keeper.win.getWindowButtonPosition(),
+  };
+  const data = await painter.webContents.executeJavaScript(`(async (layers) => {
+    const load = (url) => new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = url;
+    });
+    const ui = await load(layers.ui);
+    const scale = ui.naturalWidth / layers.width;
+    const canvas = document.createElement('canvas');
+    canvas.width = ui.naturalWidth;
+    canvas.height = Math.round(layers.height * scale);
+    const g = canvas.getContext('2d');
+    g.drawImage(ui, 0, 0);
+    if (layers.view) {
+      const { x, y, width, height } = layers.bounds;
+      const image = await load(layers.view);
+      const own = image.naturalWidth / layers.width; // the view's own scale
+      g.drawImage(image, 0, 0, width * own, height * own, x * scale, y * scale, width * scale, height * scale);
+    }
+    if (layers.lights) {
+      g.fillStyle = 'rgba(128, 128, 128, 0.45)';
+      for (let i = 0; i < 3; i += 1) {
+        g.beginPath();
+        g.arc((layers.lights.x + 7 + i * 20) * scale, (layers.lights.y + 7) * scale, 6 * scale, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    return canvas.toDataURL('image/png');
+  })(${JSON.stringify(layers)})`);
+  return Buffer.from(data.split(',')[1], 'base64');
+}
+
+async function main() {
+  await app.whenReady();
+  fs.mkdirSync(OUT, { recursive: true });
+  const dir = path.join(temp, 'library');
+  fs.mkdirSync(dir);
+  const { state, titles } = demoLibrary();
+  store.save(path.join(dir, 'library.json'), state);
+
+  const keeper = createApp({
+    userDataDir: dir,
+    partition: 'shots', // in memory
+    show: false,
+    offscreen: true, // a hidden window cannot be captured otherwise
+    safeStorage: fakeSafeStorage,
+    locale: 'de-DE',
+    confirm: async () => false,
+    popupMenu: () => {},
+    handleHttps: (request) => {
+      const match = /^\/app\/board\/([^/]+)\/$/.exec(new URL(request.url).pathname);
+      const title = match && titles.get(decodeURIComponent(match[1]));
+      return new Response(boardPage(title ?? 'Miro'), { headers: { 'content-type': 'text/html' } });
+    },
+  });
+  const ui = (code) => keeper.win.webContents.executeJavaScript(code, true);
+  await waitFor(() => keeper.view && !keeper.view.webContents.isLoading() && keeper.view.webContents.getURL() !== '',
+    'the board');
+  await waitFor(() => ui('Boolean(document.querySelector("#breadcrumb .title"))'), 'the first state');
+
+  const painter = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+  await painter.loadURL('about:blank');
+
+  const [minWidth] = keeper.win.getMinimumSize();
+  const written = [];
+  for (const language of ['de', 'en']) {
+    for (const theme of ['light', 'dark']) {
+      for (const collapsed of [false, true]) {
+        for (const width of [1440, minWidth]) {
+          keeper.win.setContentSize(width, HEIGHT);
+          await ui(`Promise.all([window.keeper.setLanguage('${language}'), window.keeper.setTheme('${theme}'),
+            window.keeper.setSidebar({ collapsed: ${collapsed} })])`);
+          await waitFor(async () => await ui(`innerWidth === ${width}
+            && document.documentElement.lang === '${language}'
+            && document.documentElement.dataset.theme === '${theme}'
+            && document.body.classList.contains('collapsed') === ${collapsed}`), 'the setting');
+          await ui('document.fonts.ready.then(() => true)');
+          await pause(400); // a frame or two for both pages to repaint
+          const name = `${language}-${theme}-${collapsed ? 'collapsed' : 'open'}-${width}.png`;
+          fs.writeFileSync(path.join(OUT, name), await compose(painter, keeper));
+          written.push(name);
+        }
+      }
+    }
+  }
+  // Two states the loops do not reach: the save offer with a message, and the password dialog.
+  // The offer is unhidden by hand; for real it follows a typed password that Miro accepted.
+  keeper.win.setContentSize(1440, HEIGHT);
+  for (const theme of ['light', 'dark']) {
+    await ui(`Promise.all([window.keeper.setLanguage('de'), window.keeper.setTheme('${theme}'),
+      window.keeper.setSidebar({ collapsed: false })])`);
+    await waitFor(async () => await ui(`innerWidth === 1440 && document.documentElement.dataset.theme === '${theme}'
+      && !document.body.classList.contains('collapsed')`), 'the setting');
+    await ui(`document.querySelector('#save-offer').hidden = false;
+      document.querySelector('#status').textContent = ${JSON.stringify('Passwort gespeichert')}; null`);
+    await pause(400);
+    fs.writeFileSync(path.join(OUT, `de-${theme}-offer-1440.png`), await compose(painter, keeper));
+    await ui(`document.querySelector('#save-offer').hidden = true;
+      document.querySelector('#status').textContent = ''; document.querySelector('#edit-password').click(); null`);
+    await waitFor(() => !keeper.view.getVisible(), 'the dialog');
+    await pause(400);
+    fs.writeFileSync(path.join(OUT, `de-${theme}-dialog-1440.png`), await compose(painter, keeper));
+    await ui('document.querySelector("#close-password").click(); null');
+    await waitFor(() => keeper.view.getVisible(), 'the dialog closed');
+    written.push(`de-${theme}-offer-1440.png`, `de-${theme}-dialog-1440.png`);
+  }
+
+  nativeTheme.themeSource = 'system';
+  console.log(`wrote ${written.length} pictures to ${OUT}:\n${written.join('\n')}`);
+  painter.destroy();
+  keeper.win.destroy();
+  finish(0);
+}
+
+main();

@@ -53,7 +53,7 @@ exports.tests = (temp) => {
   // with the save offer shown.
   async function barWidth(content) {
     const sidebar = 320; // so that the window stays above its minimum width
-    const window = sidebar + content + 16; // 8px of padding on each side
+    const window = sidebar + content + 34; // the top bar's padding: 14px left, 20px right
     keeper.win.setContentSize(window, 700);
     await ui(`window.keeper.setSidebar({ width: ${sidebar} })`);
     await waitFor(async () => await ui('innerWidth') === window
@@ -87,7 +87,7 @@ exports.tests = (temp) => {
       assert.equal(await attribute('#status', 'title'), 'Einladung kopiert');
       assert.equal(await attribute('#back', 'title'), 'Zurück (⌥⌘←)');
       assert.equal(await attribute('#back', 'aria-label'), 'Zurück');
-      assert.equal(await attribute('#search', 'placeholder'), 'Suchen…');
+      assert.equal(await attribute('#search', 'placeholder'), 'Suchen');
       assert.equal(await attribute('html', 'lang'), 'de');
       assert.equal(await header(keeper), 'Eingang / Sprint Retro');
       assert.deepEqual(await labels(), ['Eingang', 'Sprint Retro']);
@@ -177,7 +177,7 @@ exports.tests = (temp) => {
       for (const [width, collapsed] of [[320, false], [232, false], [320, true]]) {
         await ui(`window.keeper.setSidebar({ width: ${width}, collapsed: ${collapsed} })`);
         await waitFor(async () => await ui('innerWidth') === minWidth
-          && await ui('document.querySelector("aside").getBoundingClientRect().width') === (collapsed ? 0 : width), 'the size');
+          && await ui('document.querySelector("aside").getBoundingClientRect().width') === (collapsed ? 52 : width), 'the size');
         await ui('document.querySelector("#save-offer").hidden = false; null');
         const wrong = await ui(`[...document.querySelectorAll('header button')].filter((button) => {
           const box = button.getBoundingClientRect();
@@ -186,7 +186,7 @@ exports.tests = (temp) => {
         assert.deepEqual(wrong, [], `sidebar ${collapsed ? 'collapsed' : width}`);
         // Narrow, a button takes its shorter label; the tooltip has the whole one.
         const label = () => ui('getComputedStyle(document.querySelector("#copy-invite"), "::after").content');
-        const narrow = !collapsed && width === 320;
+        const narrow = !collapsed; // beside the open sidebar, the bar is below the breakpoint
         assert.equal(await label(), narrow ? '"Einladung" / ""' : 'none');
         assert.equal(await attribute('#copy-invite', 'title'), 'Einladung kopieren');
       }
@@ -196,14 +196,14 @@ exports.tests = (temp) => {
     ['in German the top bar fits at every width around the narrow labels\' breakpoint', async () => {
       keeper = await startApp(path.join(temp, 'language-breakpoint'), { locale: 'de-DE' });
       await keeper.openLink(BOARD);
-      for (const content of [540, 560, 575, 599, 600]) {
+      for (const content of [540, 600, 640, 679, 680]) {
         await barWidth(content);
         const outside = await ui(`[...document.querySelectorAll('header button')]
-          .filter((button) => button.getBoundingClientRect().right > innerWidth - 8 + 0.5)
+          .filter((button) => button.getBoundingClientRect().right > innerWidth - 20 + 0.5)
           .map((button) => button.id)`);
         assert.deepEqual(outside, [], `a bar ${content} wide`);
         const asked = await ui('document.querySelector("#save-offer > span").getBoundingClientRect().width > 0');
-        assert.equal(asked, content >= 600, `the question at ${content}`);
+        assert.equal(asked, content >= 680, `the question at ${content}`);
       }
       await close(keeper);
     }],

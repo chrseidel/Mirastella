@@ -32,7 +32,7 @@ exports.tests = (temp) => {
         keeper.win.setContentSize(width, height);
         await waitFor(() => {
           const bounds = keeper.view.getBounds();
-          return bounds.x === x && bounds.y === 36 && bounds.width === width - x && bounds.height === height - 36;
+          return bounds.x === x && bounds.y === 52 && bounds.width === width - x && bounds.height === height - 52;
         }, `view bounds at ${width}x${height}`);
         await waitFor(async () => await ui('innerWidth') === width
           && await ui('document.querySelector("aside").getBoundingClientRect().width') === x, `the sidebar at ${width}`);
@@ -46,7 +46,7 @@ exports.tests = (temp) => {
         ['addFolder', 'answerOffer', 'back', 'copyInvite', 'copyPassword', 'deleteFolder', 'forward', 'getState', 'home', 'moveBoard',
           'moveFolder',
           'onRename', 'onState', 'openBoard', 'openLink', 'overlay', 'removeBoard', 'renameFolder', 'revealPassword',
-          'setFavorite', 'setLanguage', 'setPassword', 'setSidebar', 'showMenu', 'toggleFolder']);
+          'setFavorite', 'setLanguage', 'setPassword', 'setSidebar', 'setTheme', 'showMenu', 'toggleFolder']);
       const state = await ui('window.keeper.getState()');
       assert.deepEqual(state.boards['a='],
         { id: 'a=', title: 'Sprint Retro', folderId: 'inbox', favorite: false, order: 0, protected: false, hasLink: true, hasPassword: false });

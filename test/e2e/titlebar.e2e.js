@@ -4,8 +4,9 @@ const { Menu } = require('electron');
 const { startApp, waitFor, inPage, header, close } = require('./helpers');
 
 const link = (id) => `https://miro.com/app/board/${id}/`;
-const TOP = 36; // the height of the top row
-const LIGHTS = 80; // the traffic lights lie left of this, in the top row
+const TOP = 52; // the height of the top row
+const LIGHTS = 84; // the traffic lights lie left of this, in the top row
+const RAIL = 52; // the collapsed sidebar
 const HEIGHT = 700;
 
 exports.tests = (temp) => {
@@ -39,7 +40,7 @@ exports.tests = (temp) => {
   }
 
   // What is on screen in the top row: every control and text, with its box.
-  const topRow = () => ui(`[...document.querySelectorAll('button, input, #breadcrumb, #status, #save-offer > span')]
+  const topRow = () => ui(`[...document.querySelectorAll('button, input, #breadcrumb, #status, #save-offer > span, .sidebar-title')]
     .map((element) => ({ name: element.id || element.textContent, ...element.getBoundingClientRect().toJSON() }))
     .filter((box) => box.width > 0 && box.height > 0 && box.top < ${TOP})`);
 
@@ -64,7 +65,7 @@ exports.tests = (temp) => {
     keeper.win.setContentSize(width, HEIGHT);
     await ui(`window.keeper.setSidebar({ width: ${sidebarWidth}, collapsed: ${collapsed} })`);
     await waitFor(async () => await ui('innerWidth') === width
-      && await ui('document.querySelector("aside").getBoundingClientRect().width') === (collapsed ? 0 : sidebarWidth),
+      && await ui('document.querySelector("aside").getBoundingClientRect().width') === (collapsed ? RAIL : sidebarWidth),
     'the new size');
   }
 
@@ -77,7 +78,7 @@ exports.tests = (temp) => {
       await size(1000, 280);
       const [, height] = keeper.win.getSize();
       assert.equal(height, keeper.win.getContentSize()[1], 'no title bar of its own');
-      assert.deepEqual(keeper.win.getWindowButtonPosition(), { x: 12, y: (TOP - 14) / 2 });
+      assert.deepEqual(keeper.win.getWindowButtonPosition(), { x: 20, y: (TOP - 14) / 2 });
       assert.equal(keeper.view.getBounds().y, TOP);
       for (const selector of ['aside .titlebar', 'header']) {
         const row = await ui(`document.querySelector('${selector}').getBoundingClientRect().toJSON()`);
@@ -85,13 +86,16 @@ exports.tests = (temp) => {
       }
     }],
 
-    ['open, the arrows and the toggle sit at the right end of the sidebar\'s top row', async () => {
-      for (const id of ['back', 'forward', 'toggle-sidebar']) assert.equal(await inHeader(id), false, id);
+    ['open, the sidebar\'s top row has its title and the toggle; the arrows lead the top bar', async () => {
+      assert.equal(await inHeader('toggle-sidebar'), false);
+      for (const id of ['back', 'forward']) assert.equal(await inHeader(id), true, id);
       const box = (id) => ui(`document.querySelector('#${id}').getBoundingClientRect().toJSON()`);
       const [back, forward, toggle] = [await box('back'), await box('forward'), await box('toggle-sidebar')];
-      assert.ok(back.right <= forward.left && forward.right <= toggle.left, 'in this order');
       assert.ok(toggle.right <= 280 && toggle.right >= 280 - 12, 'the toggle at the right end');
-      await clean(LIGHTS, 'open');
+      assert.ok(back.left >= 280 && back.left <= 280 + 16 && back.right <= forward.left, 'the arrows first, in this order');
+      assert.equal(await ui('document.querySelector(".sidebar-title").textContent'), 'Boards');
+      // Miro home: no breadcrumb.
+      assert.deepEqual(await clean(LIGHTS, 'open'), ['Boards', 'toggle-sidebar', 'back', 'forward', 'copy-invite', 'edit-password']);
     }],
 
     ['only empty space and text drag the window; every control does not', async () => {
@@ -103,14 +107,15 @@ exports.tests = (temp) => {
       }
     }],
 
-    ['collapsed, the controls move into the top bar, clear of the traffic lights', async () => {
+    ['collapsed, the top bar spans the window, clear of the traffic lights; the toggle tops the rail', async () => {
       await click('toggle-sidebar');
-      await waitFor(async () => await inHeader('toggle-sidebar'), 'the moved toggle');
-      for (const id of ['back', 'forward']) assert.equal(await inHeader(id), true, id);
-      await waitFor(() => keeper.view.getBounds().x === 0, 'a wide view');
+      await waitFor(() => keeper.view.getBounds().x === RAIL, 'the rail beside the view');
       assert.equal(keeper.view.getBounds().y, TOP);
       const names = await clean(LIGHTS, 'collapsed');
-      assert.deepEqual(names.slice(0, 3), ['back', 'forward', 'toggle-sidebar']);
+      assert.deepEqual(names.slice(0, 2), ['back', 'forward']);
+      const toggle = await ui('document.querySelector("#toggle-sidebar").getBoundingClientRect().toJSON()');
+      assert.ok(toggle.top >= TOP && toggle.left >= 0 && toggle.right <= RAIL, 'the toggle in the rail');
+      assert.equal(await region('aside .titlebar'), 'no-drag', 'the rail moves no window');
     }],
 
     ['in full screen there are no traffic lights and no inset', async () => {
@@ -123,7 +128,7 @@ exports.tests = (temp) => {
       await waitFor(async () => await left() >= LIGHTS, 'the inset again');
       await clean(LIGHTS, 'after full screen');
       await click('toggle-sidebar');
-      await waitFor(async () => !(await inHeader('toggle-sidebar')), 'the toggle back in the sidebar');
+      await waitFor(() => keeper.view.getBounds().x === 280, 'the sidebar open again');
     }],
 
     ['at the minimum width every button stays, with the save offer and a message', async () => {
@@ -137,7 +142,7 @@ exports.tests = (temp) => {
       await inPage(page, `document.querySelector('[data-testid="rtb-password-access-input__set-btn"]').click(); null`);
       await waitFor(() => ui('!document.querySelector("#save-offer").hidden'), 'the save offer');
       const [minWidth] = keeper.win.getMinimumSize();
-      const buttons = ['back', 'forward', 'toggle-sidebar', 'save-offer-save', 'save-offer-dismiss', 'copy-invite', 'edit-password'];
+      const buttons = ['back', 'forward', 'save-offer-save', 'save-offer-dismiss', 'copy-invite', 'edit-password'];
       const message = 'Encryption unavailable, password not saved';
       await ui(`document.querySelector('#status').textContent = '${message}'`);
       for (const [sidebarWidth, collapsed] of [[232, false], [320, false], [320, true]]) {
@@ -145,6 +150,7 @@ exports.tests = (temp) => {
         const what = `sidebar ${collapsed ? 'collapsed' : sidebarWidth}`;
         const names = await clean(LIGHTS, what);
         for (const id of buttons) assert.ok(names.includes(id), `${what}: ${id} is visible`);
+        assert.ok(await ui('document.querySelector("#toggle-sidebar").getBoundingClientRect().width') > 0, `${what}: the toggle`);
         const clipped = await ui(`[...document.querySelectorAll('button')]
           .filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.id)`);
         assert.deepEqual(clipped, [], what);

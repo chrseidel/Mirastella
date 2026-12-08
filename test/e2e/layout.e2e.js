@@ -7,7 +7,8 @@ const { startApp, waitFor, inPage, header, close } = require('./helpers');
 const BOARD = 'https://miro.com/app/board/a=/';
 const WIDTH = 1000;
 const HEIGHT = 700;
-const TOP = 36;
+const TOP = 52;
+const RAIL = 52; // the collapsed sidebar
 
 exports.tests = (temp) => {
   const dir = path.join(temp, 'layout');
@@ -62,8 +63,9 @@ exports.tests = (temp) => {
       const crumbs = await box('#breadcrumb');
       const invite = await box('#copy-invite');
       const password = await box('#edit-password');
-      assert.ok(crumbs.left - bar.left <= 12, 'breadcrumb at the left');
-      assert.ok(bar.right - password.right <= 12 && password.right <= bar.right, 'password button at the right end');
+      const forward = await box('#forward');
+      assert.ok(crumbs.left - forward.right <= 12 && forward.left - bar.left <= 80, 'breadcrumb at the left, after the arrows');
+      assert.ok(bar.right - password.right <= 20 && password.right <= bar.right, 'password button at the right end');
       assert.ok(invite.right <= password.left && password.left - invite.right <= 12, 'invite beside it');
       assert.equal((await box('aside')).height, HEIGHT);
     }],
@@ -152,10 +154,10 @@ exports.tests = (temp) => {
       mouse('mouseUp', 450, false);
     }],
 
-    ['collapsing gives the view the whole width; expanding restores the saved width', async () => {
+    ['collapsing leaves a 52 px rail beside the view; expanding restores the saved width', async () => {
       await ui('document.querySelector("#toggle-sidebar").click()');
-      await viewStartsAt(0);
-      await waitFor(async () => await asideWidth() === 0, 'a hidden sidebar');
+      await viewStartsAt(RAIL);
+      await waitFor(async () => await asideWidth() === RAIL, 'the rail');
       assert.ok((await box('#toggle-sidebar')).width > 0, 'the toggle stays');
       assert.equal((await box('header')).width, WIDTH);
       assert.deepEqual(sidebar(), [290, true]);
@@ -169,7 +171,7 @@ exports.tests = (temp) => {
       assert.equal(toggleItem().accelerator, 'Shift+CmdOrCtrl+B');
       await grab();
       toggleItem().click();
-      await viewStartsAt(0);
+      await viewStartsAt(RAIL);
       await released();
       toggleItem().click();
       await viewStartsAt(290);
@@ -178,11 +180,11 @@ exports.tests = (temp) => {
 
     ['width and collapsed state survive a restart', async () => {
       toggleItem().click();
-      await viewStartsAt(0);
+      await viewStartsAt(RAIL);
       await close(keeper);
       await start();
-      await viewStartsAt(0);
-      await waitFor(async () => await asideWidth() === 0, 'a hidden sidebar');
+      await viewStartsAt(RAIL);
+      await waitFor(async () => await asideWidth() === RAIL, 'the rail');
       await ui('window.keeper.setSidebar({ collapsed: false })');
       await viewStartsAt(290);
       await close(keeper);

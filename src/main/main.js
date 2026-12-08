@@ -3,11 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  app, BrowserWindow, Menu, clipboard, dialog, safeStorage: systemSafeStorage, shell,
+  app, BrowserWindow, Menu, clipboard, dialog, nativeTheme, safeStorage: systemSafeStorage, shell,
 } = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
 const {
-  MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, setSidebar, setLanguage,
+  MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, setSidebar, setLanguage, setTheme,
 } = require('../core/library');
 const { createT, defaultLanguage } = require('../core/i18n');
 const store = require('../core/store');
@@ -23,10 +23,11 @@ const { setApplicationMenu } = require('./menu');
 const HOME = 'https://miro.com/app/';
 const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
 const MAX_LOADED = 5;
-const HEADER_HEIGHT = 36; // matches the top row in src/ui/style.css, which stands in for the title bar
+const HEADER_HEIGHT = 52; // --top-height in src/ui/tokens.css: the top bar, which stands in for the title bar
+const RAIL_WIDTH = 52; // --nav-collapsed: the collapsed sidebar, below the top bar
 const LIGHT_SIZE = 14; // the height of a traffic light button
-// The style sheet keeps the top row clear to the right of these.
-const TRAFFIC_LIGHTS = { x: 12, y: (HEADER_HEIGHT - LIGHT_SIZE) / 2 };
+// The style sheet keeps the top row clear to the right of these (--lights).
+const TRAFFIC_LIGHTS = { x: 20, y: (HEADER_HEIGHT - LIGHT_SIZE) / 2 };
 // What the top bar says about a password prompt: keys, so that the UI can follow a language switch.
 const REJECTED = 'status.rejected';
 const SAVED = 'status.saved';
@@ -58,9 +59,10 @@ function readSettings(file) {
 const showContextMenu = (template, win) => Menu.buildFromTemplate(template).popup({ window: win });
 
 // Call once Electron is ready. The e2e tests replace `confirm` and `popupMenu`, which are native.
+// `offscreen` renders the pages without a window on screen, so that `npm run shots` can capture them.
 function createApp({
   userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage,
-  confirm, popupMenu = showContextMenu, officialSettings, locale = app.getLocale(),
+  confirm, popupMenu = showContextMenu, officialSettings, locale = app.getLocale(), offscreen = false,
 }) {
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file, locale);
@@ -74,11 +76,12 @@ function createApp({
   let sealing = Promise.resolve();
   let fullScreen = false; // then there are no traffic lights
   const history = createHistory();
+  nativeTheme.themeSource = state.theme; // the Miro pages follow it too
 
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 860, // leaves room for the top bar's buttons beside the widest sidebar
+    minWidth: 880, // leaves room for the top bar's buttons beside the widest sidebar
     minHeight: 400,
     show,
     title: 'Boardkeeper',
@@ -89,6 +92,7 @@ function createApp({
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      offscreen,
     },
   });
   // A dropped link must not replace the local UI: the new page would get window.keeper.
@@ -107,7 +111,7 @@ function createApp({
     const [width, height] = win.getContentSize();
     // Until the sidebar is dragged it takes a tenth of the window, as the style sheet has it.
     const sidebar = state.sidebarWidth ?? Math.min(MAX_SIDEBAR, Math.max(MIN_SIDEBAR, Math.round(width / 10)));
-    const x = state.sidebarCollapsed ? 0 : sidebar;
+    const x = state.sidebarCollapsed ? RAIL_WIDTH : sidebar;
     return { x, y: HEADER_HEIGHT, width: Math.max(0, width - x), height: Math.max(0, height - HEADER_HEIGHT) };
   }
 
@@ -116,6 +120,7 @@ function createApp({
     const { view, release } = createMiroView({
       session: ses,
       show,
+      offscreen,
       onPage: (url, title) => pageChanged(view, url, title),
       onBroken: () => pool.discard(view),
     });
@@ -416,9 +421,10 @@ function createApp({
   const ask = confirm ?? ((question) => askUser(win, t('button.cancel'), question));
 
   function buildMenu() {
-    setApplicationMenu(t, language(), {
+    setApplicationMenu(t, { language: language(), theme: state.theme }, {
       toggleSidebar: () => changeSidebar({ collapsed: !state.sidebarCollapsed }),
       setLanguage: changeLanguage,
+      setTheme: changeTheme,
       back,
       forward,
       openClipboard: async () => {
@@ -430,6 +436,14 @@ function createApp({
 
   function changeLanguage(lang) {
     setLanguage(state, lang);
+    buildMenu();
+    commit();
+  }
+
+  // 'system', 'light' or 'dark'; anything else changes nothing.
+  function changeTheme(theme) {
+    setTheme(state, theme);
+    nativeTheme.themeSource = state.theme;
     buildMenu();
     commit();
   }
@@ -473,6 +487,7 @@ function createApp({
     forward,
     setSidebar: changeSidebar,
     setLanguage: changeLanguage,
+    setTheme: changeTheme,
     getLanguage: language,
     t,
     overlay: (on) => {

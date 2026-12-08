@@ -2,9 +2,6 @@
 const sidebar = document.querySelector('aside');
 const resizer = document.querySelector('#resizer');
 const crumbs = document.querySelector('#breadcrumb');
-const topBar = document.querySelector('header');
-const titleRow = document.querySelector('aside .titlebar');
-const nav = document.querySelector('#nav'); // the arrows and the sidebar toggle
 const backButton = document.querySelector('#back');
 const forwardButton = document.querySelector('#forward');
 const tree = document.querySelector('#tree');
@@ -38,23 +35,28 @@ let drag = null; // { offset, width, start } while the sidebar's edge is held
 let editing = null;
 let offerBoardId = null; // the board whose typed password main offers to save; the password stays there
 
-// `Folder / … / Title`
-function breadcrumb(boardId) {
-  if (!Object.hasOwn(state.boards, boardId)) return '';
-  const board = state.boards[boardId];
-  const names = [boardTitle(t, board)];
-  for (let at = board.folderId; Object.hasOwn(state.folders, at); at = state.folders[at].parentId) {
-    names.unshift(folderName(t, state.folders[at]));
-  }
-  return names.join(' / ');
-}
-
 function span(className, text = '') {
   const element = document.createElement('span');
   element.className = className;
   element.textContent = text;
   return element;
 }
+
+// `Folder / … / Title`, the title in bold. Empty for no board.
+function breadcrumb(boardId) {
+  if (!Object.hasOwn(state.boards, boardId)) return [];
+  const board = state.boards[boardId];
+  const names = [];
+  for (let at = board.folderId; Object.hasOwn(state.folders, at); at = state.folders[at].parentId) {
+    names.unshift(folderName(t, state.folders[at]));
+  }
+  const parts = names.flatMap((name) => [span('folder-name', name), span('separator', ' / ')]);
+  parts.at(-1)?.classList.add('last');
+  return [...parts, span('title', boardTitle(t, board))];
+}
+
+// Puts the icon named by `data-icon` into each such element.
+for (const element of document.querySelectorAll('[data-icon]')) element.append(icon(element.dataset.icon));
 
 function renameInput(folderId) {
   const input = document.createElement('input');
@@ -96,11 +98,14 @@ function rowElement(row, dropId) {
   }
 
   const renaming = row.kind === 'folder' && row.id === renamingId;
-  element.append(span('twisty'), renaming ? renameInput(row.id) : span('label', row.label));
+  const twisty = span('twisty');
+  if (row.kind !== 'heading') twisty.append(icon(row.kind === 'folder' ? 'chevron' : 'board'));
+  element.append(twisty, renaming ? renameInput(row.id) : span('label', row.label));
   if (row.count) element.append(span('count', row.count));
   if (row.kind === 'board' && state.boards[row.id].hasPassword) {
-    const key = span('key', '🔑');
+    const key = span('key');
     key.title = t('tree.passwordSaved');
+    key.append(icon('lock'));
     element.append(key);
   }
   if (row.kind !== 'heading') {
@@ -115,6 +120,7 @@ function render() {
   if (!state || tree.querySelector('input.rename')) return;
 
   const searching = search.value.trim() !== '';
+  document.body.classList.toggle('searching', searching);
   const rows = treeRows(state, search.value, t);
   // A favorite appears twice: highlight its place in the tree, which comes last.
   const activeIndex = rows.findLastIndex((row) => row.kind === 'board' && row.id === activeBoardId);
@@ -196,8 +202,6 @@ function setSidebarWidth(width) {
 
 function applySidebar() {
   document.body.classList.toggle('collapsed', state.sidebarCollapsed);
-  const row = state.sidebarCollapsed ? topBar : titleRow;
-  if (nav.parentElement !== row) row.prepend(nav);
   if (state.sidebarCollapsed) endDrag();
   if (!drag) setSidebarWidth(state.sidebarWidth);
 }
@@ -345,12 +349,14 @@ document.querySelector('#save-offer-dismiss').addEventListener('click', () => an
 window.keeper.onState((newState, boardId, prompt, frame) => {
   if (boardId !== activeBoardId) showStatus(null);
   applyLanguage(newState.language);
+  document.documentElement.dataset.theme = newState.theme;
   state = newState;
   activeBoardId = boardId;
   offerBoardId = prompt?.offer ? boardId : null;
   saveOffer.hidden = !offerBoardId;
   if (prompt?.message) showStatus(prompt.message);
-  crumbs.textContent = breadcrumb(boardId);
+  crumbs.replaceChildren(...breadcrumb(boardId));
+  crumbs.title = crumbs.textContent; // it may be cut off
   backButton.disabled = !frame.canBack;
   forwardButton.disabled = !frame.canForward;
   document.body.classList.toggle('full-screen', frame.fullScreen);

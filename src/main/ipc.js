@@ -200,14 +200,14 @@ function promptListener({ isView, onPrompt }) {
 }
 
 function registerIpc({
-  openBoard, openLink, back, forward, overlay, setSidebar, setLanguage, getLanguage, answerOffer, isView, onPrompt,
-  ...context
+  openBoard, openLink, back, forward, overlay, setSidebar, setLanguage, setTheme, getLanguage, answerOffer, isView,
+  onPrompt, ...context
 }) {
   const { win, getState, home } = context;
   const uiState = () => toUiState(getState(), getLanguage());
   const secrets = secretActions(context);
   const handlers = {
-    getState: uiState, openBoard, openLink, home, back, forward, overlay, setSidebar, setLanguage, answerOffer,
+    getState: uiState, openBoard, openLink, home, back, forward, overlay, setSidebar, setLanguage, setTheme, answerOffer,
     ...libraryActions(context),
     revealPassword: secrets.revealPassword,
     copyPassword: secrets.copyPassword,

@@ -4,11 +4,15 @@ const { app, Menu } = require('electron');
 
 const SEPARATOR = { type: 'separator' };
 
-// `actions` are the app's own items: { toggleSidebar, setLanguage, back, forward, openClipboard, home }.
-function setApplicationMenu(t, language, actions) {
+// `choices` are the checked ones: { language, theme }.
+// `actions` are the app's own items: { toggleSidebar, setLanguage, setTheme, back, forward, openClipboard, home }.
+function setApplicationMenu(t, choices, actions) {
   const role = (name, key) => ({ role: name, label: t(key, { name: app.name }) });
   const languageItem = (lang, key) => ({
-    label: t(key), type: 'radio', checked: language === lang, click: () => actions.setLanguage(lang),
+    label: t(key), type: 'radio', checked: choices.language === lang, click: () => actions.setLanguage(lang),
+  });
+  const themeItem = (theme, key) => ({
+    label: t(key), type: 'radio', checked: choices.theme === theme, click: () => actions.setTheme(theme),
   });
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -53,6 +57,10 @@ function setApplicationMenu(t, language, actions) {
           click: actions.toggleSidebar,
         },
         { label: t('menu.language'), submenu: [languageItem('de', 'language.de'), languageItem('en', 'language.en')] },
+        {
+          label: t('menu.theme'),
+          submenu: [themeItem('system', 'theme.system'), themeItem('light', 'theme.light'), themeItem('dark', 'theme.dark')],
+        },
       ],
     },
     {

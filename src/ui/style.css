@@ -1,32 +1,26 @@
-/* The sidebar width and the top row height match the view bounds set in src/main/main.js.
-   The top row stands in for the title bar: the traffic lights lie over its left end. */
+/* The layout and the look. Measures match the view bounds set in src/main/main.js: the top bar
+   (--top-height) stands in for the title bar, the traffic lights lie over its left end (--lights),
+   and the sidebar is --nav-width wide, or --nav-collapsed as a rail below the top bar. */
 :root {
-  color-scheme: light dark;
-  font: 13px system-ui;
-  --line: color-mix(in srgb, CanvasText 14%, transparent);
-  --sidebar: light-dark(#f5f5f6, #232326);
-  --hover: color-mix(in srgb, CanvasText 7%, transparent);
-  --active: color-mix(in srgb, AccentColor 24%, transparent);
-  --muted: color-mix(in srgb, CanvasText 55%, transparent);
-  --top: 36px;
-  --lights: 80px; /* kept clear for the traffic lights */
+  --lights: 84px; /* kept clear for the traffic lights */
+  font: 13px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
   display: grid;
   grid-template-columns: clamp(232px, var(--sidebar-width, round(10vw, 1px)), 320px) minmax(0, 1fr);
-  grid-template-rows: var(--top) minmax(0, 1fr);
+  grid-template-rows: var(--top-height) minmax(0, 1fr);
   height: 100vh;
   margin: 0;
   overflow: hidden;
 }
 
 body.collapsed {
-  grid-template-columns: 0 minmax(0, 1fr);
-}
-
-body.collapsed aside {
-  display: none;
+  grid-template-columns: var(--nav-collapsed) minmax(0, 1fr);
 }
 
 body.resizing {
@@ -34,23 +28,55 @@ body.resizing {
   user-select: none;
 }
 
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.icon {
+  flex: none;
+  display: block;
+}
+
+/* Sidebar */
+
 aside {
   position: relative;
   grid-area: 1 / 1 / -1 / 2;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  background: var(--sidebar);
+  background: var(--nav-bg);
   border-right: 1px solid var(--line);
   user-select: none;
+}
+
+body.collapsed aside {
+  grid-area: 2 / 1;
 }
 
 #resizer {
   position: absolute;
   inset: 0 0 0 auto;
-  width: 5px;
+  z-index: 1;
+  width: 6px;
   cursor: col-resize;
   touch-action: none;
+}
+
+body.collapsed #resizer {
+  display: none;
 }
 
 .titlebar,
@@ -70,66 +96,282 @@ dialog,
 
 .titlebar {
   flex: none;
-  justify-content: flex-end;
-  height: var(--top);
-  padding: 0 8px 0 var(--lights);
+  gap: 8px;
+  height: var(--top-height);
+  box-sizing: border-box;
+  padding: 0 10px 0 var(--lights);
 }
+
+body.full-screen .titlebar {
+  padding-left: 16px;
+}
+
+.sidebar-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Collapsed, the row is the top of the rail and holds the toggle only. */
+body.collapsed .titlebar {
+  justify-content: center;
+  height: 48px;
+  padding: 0;
+  -webkit-app-region: no-drag;
+}
+
+body.collapsed .sidebar-title,
+body.collapsed .search,
+body.collapsed .tree-area {
+  display: none;
+}
+
+.icon-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-row);
+}
+
+.icon-button:enabled:hover {
+  color: var(--text);
+  background: var(--row-hover);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+}
+
+.search {
+  position: relative;
+  flex: none;
+  margin: 0 10px 10px;
+}
+
+#search {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 40px 0 31px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  outline-offset: -1px;
+  user-select: text;
+}
+
+#search::placeholder {
+  color: var(--text-muted);
+}
+
+#search::-webkit-search-cancel-button {
+  display: none; /* Escape clears it */
+}
+
+.search-icon,
+.search kbd {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-icon {
+  left: 10px;
+}
+
+.search kbd {
+  right: 10px;
+  font: 11px/1 var(--font-mono);
+}
+
+.tree-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 6px 8px;
+}
+
+.section {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-top: 2px;
+  padding: 0 4px 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.section .icon-button {
+  width: 22px;
+  height: 22px;
+}
+
+body.searching .section {
+  display: none; /* the results are no tree */
+}
+
+#tree {
+  flex: 1;
+  padding-bottom: 24px; /* leaves empty space to drop on or right-click */
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--row-height);
+  padding: 0 8px 0 calc(10px + var(--depth) * var(--indent));
+  border-radius: var(--radius-row);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.row:not(.heading):hover {
+  background: var(--row-hover);
+}
+
+.row.active {
+  font-weight: 500;
+  background: var(--row-selected);
+}
+
+.row.drop,
+#tree.drop {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.folder {
+  font-weight: 500;
+}
+
+.heading {
+  height: 28px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.after-favorites {
+  margin-top: 8px;
+}
+
+.twisty {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  color: var(--text-muted);
+}
+
+.heading > .twisty {
+  display: none;
+}
+
+.folder .icon-chevron {
+  transition: rotate 150ms ease;
+}
+
+.folder.open .icon-chevron {
+  rotate: 90deg;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rename {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  font-weight: 400;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
+  user-select: text;
+}
+
+.count,
+.key {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.count {
+  font: 400 11px/1 var(--font-mono);
+}
+
+/* Top bar */
 
 header {
   grid-area: 1 / 2;
   container-type: inline-size;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
-  padding: 0 8px;
+  box-sizing: border-box;
+  padding: 0 20px 0 14px;
   white-space: nowrap;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
 body.collapsed header {
+  grid-area: 1 / 1 / 2 / -1;
   padding-left: var(--lights);
 }
 
 body.collapsed.full-screen header {
-  padding-left: 8px;
+  padding-left: 14px;
 }
 
 #nav {
   flex: none;
   display: flex;
   gap: 2px;
-}
-
-#nav button {
-  width: 26px;
-  height: 24px;
-  padding: 0;
-  font: 15px/1 system-ui;
-  color: var(--muted);
-  background: none;
-  border: 0;
-  border-radius: 4px;
-}
-
-#nav #back,
-#nav #forward {
-  font-size: 20px;
-}
-
-#nav button:enabled:hover {
-  color: CanvasText;
-  background: var(--hover);
-}
-
-#nav button:disabled {
-  opacity: 0.35;
-}
-
-header button {
-  flex: none;
-  font: inherit;
+  margin-right: 4px;
 }
 
 #breadcrumb {
   flex: 1; /* from a basis of 0: it gets what the others leave */
+  color: var(--text-muted);
+}
+
+#breadcrumb .title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+#breadcrumb .separator {
+  padding: 0 2px;
+}
+
+#breadcrumb .separator.last {
+  padding: 0 6px;
 }
 
 #breadcrumb,
@@ -140,176 +382,111 @@ header button {
 }
 
 #status {
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 #save-offer {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  font-size: 12px;
 }
 
 #save-offer[hidden] {
   display: none;
 }
 
+.button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+}
+
+.button:enabled:hover {
+  background: var(--row-hover);
+}
+
+.button:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.button.primary {
+  color: var(--surface);
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.button.primary:enabled:hover {
+  background: color-mix(in srgb, var(--text) 85%, var(--surface));
+}
+
+.button.danger {
+  color: var(--danger);
+}
+
 /* Beside a wide sidebar in a narrow window, some buttons take another label (`data-narrow`), and the
    save button asks by itself. */
-@container (width < 600px) {
-  header button {
-    padding-inline: 4px;
+@container (width < 680px) { /* the German labels and the question need 670px */
+  header .button {
+    padding-inline: 8px;
   }
 
   #save-offer > span {
     display: none;
   }
 
-  header button[data-narrow] {
+  header .button[data-narrow] {
     font-size: 0;
   }
 
-  header button[data-narrow]::after {
+  header .button[data-narrow]::after {
     content: attr(data-narrow) / ""; /* seen, not read: the button's own text stays its name */
-    font-size: 1rem;
+    font-size: 12px;
   }
 }
 
-aside input {
-  user-select: text;
+/* Board area: shown while the Miro view is hidden or still empty. */
+
+main {
+  grid-area: 2 / 2;
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.5px);
+  background-size: 22px 22px;
 }
 
-.toolbar {
-  display: flex;
-  gap: 4px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--line);
-}
-
-#search {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-}
-
-#new-folder {
-  width: 24px;
-  padding: 0;
-  font: 16px/1 system-ui;
-  color: var(--muted);
-  background: none;
-  border: 0;
-  border-radius: 4px;
-}
-
-#new-folder:hover {
-  color: CanvasText;
-  background: var(--hover);
-}
-
-#tree {
-  flex: 1;
-  overflow: auto;
-  padding: 4px 0 24px; /* leaves empty space to drop on or right-click */
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 10px 0 calc(6px + var(--depth) * 12px);
-  white-space: nowrap;
-  cursor: default;
-}
-
-.row:not(.heading):hover {
-  background: var(--hover);
-}
-
-.row.active {
-  background: var(--active);
-}
-
-.row.drop,
-#tree.drop {
-  outline: 1px solid AccentColor;
-  outline-offset: -1px;
-}
-
-.heading {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-.after-favorites {
-  position: relative;
-  margin-top: 9px;
-}
-
-.after-favorites::before {
-  content: '';
-  position: absolute;
-  inset: -5px 0 auto;
-  border-top: 1px solid var(--line);
-}
-
-.twisty {
-  flex: none;
-  width: 12px;
-  text-align: center;
-  color: var(--muted);
-}
-
-.folder > .twisty::before {
-  content: '▸';
-}
-
-.folder.open > .twisty::before {
-  content: '▾';
-}
-
-.heading > .twisty::before {
-  content: '★';
-}
-
-.label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rename {
-  flex: 1;
-  min-width: 0;
-  padding: 0 3px;
-  font: inherit;
-}
-
-.count,
-.key {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-dialog button,
-dialog input {
-  font: inherit;
-}
+/* Password dialog */
 
 dialog {
   width: 340px;
   padding: 16px;
+  color: var(--text);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.12);
 }
 
 dialog h1 {
   margin: 0 0 12px;
   overflow: hidden;
   font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -323,14 +500,28 @@ dialog h1 {
 #password {
   flex: 1;
   min-width: 0;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-row);
+  outline-offset: -1px;
 }
 
 #password-status {
-  min-height: 1.3em;
+  min-height: 18px;
   margin: 8px 0;
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 #delete-password {
   margin-right: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folder .icon-chevron {
+    transition: none;
+  }
 }

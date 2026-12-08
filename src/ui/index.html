@@ -4,36 +4,44 @@
     <meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
     <title>Boardkeeper</title>
+    <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
     <aside>
-      <!-- The traffic lights lie over the left end of this row. -->
+      <!-- Open, the traffic lights lie over the left end of this row; collapsed, it is the top of the rail. -->
       <div class="titlebar">
-        <!-- Moves into the top bar while the sidebar is collapsed. -->
-        <span id="nav">
-          <button id="back" type="button" data-i18n-title="nav.back.title" data-i18n-aria-label="nav.back" disabled>‹</button>
-          <button id="forward" type="button" data-i18n-title="nav.forward.title" data-i18n-aria-label="nav.forward" disabled>›</button>
-          <button id="toggle-sidebar" type="button" data-i18n-title="nav.sidebar.title" data-i18n-aria-label="nav.sidebar">◧</button>
-        </span>
+        <span class="sidebar-title" data-i18n="sidebar.title"></span>
+        <button id="toggle-sidebar" class="icon-button" type="button" data-icon="sidebar" data-i18n-title="nav.sidebar.title" data-i18n-aria-label="nav.sidebar"></button>
       </div>
-      <div class="toolbar">
+      <div class="search">
+        <span class="search-icon" data-icon="search"></span>
         <input id="search" type="search" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" spellcheck="false">
-        <button id="new-folder" type="button" data-i18n-title="folder.new" data-i18n-aria-label="folder.new">+</button>
+        <kbd data-i18n="search.shortcut"></kbd>
       </div>
-      <div id="tree"></div>
+      <div class="tree-area">
+        <div class="section">
+          <span data-i18n="tree.all"></span>
+          <button id="new-folder" class="icon-button" type="button" data-icon="plus" data-i18n-title="folder.new" data-i18n-aria-label="folder.new"></button>
+        </div>
+        <div id="tree"></div>
+      </div>
       <div id="resizer"></div>
     </aside>
     <header>
+      <span id="nav">
+        <button id="back" class="icon-button" type="button" data-icon="back" data-i18n-title="nav.back.title" data-i18n-aria-label="nav.back" disabled></button>
+        <button id="forward" class="icon-button" type="button" data-icon="forward" data-i18n-title="nav.forward.title" data-i18n-aria-label="nav.forward" disabled></button>
+      </span>
       <span id="breadcrumb"></span>
       <span id="status" role="status"></span>
       <span id="save-offer" hidden>
         <span data-i18n="offer.question"></span>
-        <button id="save-offer-save" type="button" data-i18n="offer.save" data-i18n-narrow="offer.saveNarrow" data-i18n-aria-label="offer.saveNarrow"></button>
-        <button id="save-offer-dismiss" type="button" data-i18n="offer.dismiss"></button>
+        <button id="save-offer-save" class="button primary" type="button" data-i18n="offer.save" data-i18n-narrow="offer.saveNarrow" data-i18n-aria-label="offer.saveNarrow"></button>
+        <button id="save-offer-dismiss" class="button" type="button" data-i18n="offer.dismiss"></button>
       </span>
-      <button id="copy-invite" type="button" data-i18n="top.copyInvite" data-i18n-title="top.copyInvite" data-i18n-narrow="top.copyInviteNarrow" disabled></button>
-      <button id="edit-password" type="button" data-i18n="top.editPassword" disabled></button>
+      <button id="copy-invite" class="button" type="button" data-i18n="top.copyInvite" data-i18n-title="top.copyInvite" data-i18n-narrow="top.copyInviteNarrow" disabled></button>
+      <button id="edit-password" class="button" type="button" data-i18n="top.editPassword" disabled></button>
     </header>
     <!-- The Miro view lies over this space. -->
     <main></main>
@@ -42,18 +50,19 @@
         <h1 id="password-title"></h1>
         <div class="line">
           <input id="password" type="password" data-i18n-aria-label="password.label" autocomplete="off" spellcheck="false">
-          <button id="reveal-password" type="button" data-i18n="button.reveal"></button>
-          <button id="copy-password" type="button" data-i18n="button.copy"></button>
+          <button id="reveal-password" class="button" type="button" data-i18n="button.reveal"></button>
+          <button id="copy-password" class="button" type="button" data-i18n="button.copy"></button>
         </div>
         <p id="password-status" role="status"></p>
         <div class="line">
-          <button id="delete-password" type="button" data-i18n="button.delete"></button>
-          <button id="close-password" type="button" data-i18n="button.close"></button>
-          <button id="save-password" type="submit" data-i18n="button.save"></button>
+          <button id="delete-password" class="button danger" type="button" data-i18n="button.delete"></button>
+          <button id="close-password" class="button" type="button" data-i18n="button.close"></button>
+          <button id="save-password" class="button primary" type="submit" data-i18n="button.save"></button>
         </div>
       </form>
     </dialog>
     <script src="../core/i18n.js"></script>
+    <script src="icons.js"></script>
     <script src="tree.js"></script>
     <script src="app.js"></script>
   </body>

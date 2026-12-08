@@ -1,0 +1,99 @@
+/* The concept's design tokens. The dark theme overrides the values only.
+   `data-theme` on <html> is the choice ('system', 'light' or 'dark'); main also sets
+   nativeTheme.themeSource, so that `prefers-color-scheme` agrees with it. */
+
+@font-face {
+  font-family: 'Geist';
+  src: url('fonts/Geist-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('fonts/Geist-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('fonts/Geist-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('fonts/GeistMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('fonts/GeistMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light;
+  --nav-bg: #F6F6F4; /* the sidebar */
+  --surface: #FFFFFF; /* the top bar, fields, cards */
+  --canvas: #FAFAF8; /* behind the board */
+  --line: #E4E3DF; /* dividers, borders */
+  --text: #1E1E1B;
+  --text-muted: #65645E; /* 5:1 on --nav-bg */
+  --row-hover: #ECEBE7;
+  --row-selected: #E4E3DE;
+  --accent: #2B50D8; /* focus ring, loading bar, drop line */
+  --ready: #1E8A5A; /* the "in memory" dot */
+  --danger: #C2412F;
+  --dot: #DAD9D4; /* the canvas grid */
+
+  --font-sans: 'Geist', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --nav-width: clamp(232px, 10vw, 320px);
+  --nav-collapsed: 52px;
+  --top-height: 52px; /* the top bar; HEADER_HEIGHT in src/main/main.js */
+  --row-height: 30px;
+  --indent: 16px;
+  --radius-row: 6px;
+  --radius-field: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --nav-bg: #161615;
+    --surface: #1C1C1B;
+    --canvas: #1F1F1D;
+    --line: #2D2D2A;
+    --text: #EDEDE9;
+    --text-muted: #A09F98;
+    --row-hover: #252523;
+    --row-selected: #2E2E2B;
+    --accent: #8EA2FF;
+    --ready: #4CC38A;
+    --danger: #F2867A;
+    --dot: #34342F;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --nav-bg: #161615;
+  --surface: #1C1C1B;
+  --canvas: #1F1F1D;
+  --line: #2D2D2A;
+  --text: #EDEDE9;
+  --text-muted: #A09F98;
+  --row-hover: #252523;
+  --row-selected: #2E2E2B;
+  --accent: #8EA2FF;
+  --ready: #4CC38A;
+  --danger: #F2867A;
+  --dot: #34342F;
+}

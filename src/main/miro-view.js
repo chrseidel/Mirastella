@@ -27,8 +27,9 @@ function miroSession({ partition, handleHttps }) {
 // `onPage(url, title)` reports what the view shows; the title is null until the page sets one.
 // `onBroken()` reports a crashed renderer or a failed load: the view is no use any more.
 // Returns the view and `release()`, which removes the listeners and closes the page.
-function createMiroView({ session: ses, show, onPage, onBroken }) {
-  const view = new WebContentsView({ webPreferences: { ...VIEW_PREFERENCES, session: ses } });
+// `offscreen` is for `npm run shots` only.
+function createMiroView({ session: ses, show, onPage, onBroken, offscreen = false }) {
+  const view = new WebContentsView({ webPreferences: { ...VIEW_PREFERENCES, session: ses, offscreen } });
   const contents = view.webContents;
   const listeners = [];
   const on = (name, listener) => {
