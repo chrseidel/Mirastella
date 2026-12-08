@@ -301,6 +301,7 @@ async function main() {
       keeper.win.setContentSize(width, HEIGHT);
       await ui(`window.keeper.setTheme('${theme}')`);
       await waitFor(async () => await ui(`innerWidth === ${width}`), 'the width');
+      await pause(300); // a late resize event would close the menu again
       // The menu of a row, opened from its ⋯.
       await ui(`${rowOf('User Journey Onboarding')}.querySelector('.more').click(); null`);
       await waitFor(() => ui('Boolean(document.querySelector("#menu:not([hidden])"))'), 'the menu');

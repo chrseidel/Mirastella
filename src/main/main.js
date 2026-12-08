@@ -7,7 +7,7 @@ const {
 } = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
 const {
-  MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, move, setSidebar, setLanguage, setTheme,
+  MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, setSidebar, setLanguage, setTheme,
 } = require('../core/library');
 const { createT, defaultLanguage } = require('../core/i18n');
 const store = require('../core/store');
@@ -424,17 +424,15 @@ function createApp({
     return true;
   }
 
-  // "Add board by link": the board goes to the end of `folderId` (the Inbox if that is unknown), a
-  // known one moves there; then it opens, so that its title arrives. False when the text is no board
-  // link. Only the first word counts, as for `openLink`.
+  // "Add board by link": a new board goes to the end of `folderId` (the Inbox if that is unknown); a
+  // known one stays where it is filed. Then it opens, so that its title arrives and its folder opens
+  // to show it. False when the text is no board link. Only the first word counts, as for `openLink`.
   function addBoard(text, folderId) {
     const [first] = typeof text === 'string' ? text.trim().split(/\s+/) : [];
     const parsed = parseBoardUrl(first);
     if (!parsed) return false;
     const into = typeof folderId === 'string' && Object.hasOwn(state.folders, folderId) ? folderId : 'inbox';
-    const known = Object.hasOwn(state.boards, parsed.boardId);
     recordBoard(state, { id: parsed.boardId, folderId: into });
-    if (known && state.boards[parsed.boardId].folderId !== into) move(state, { kind: 'board', id: parsed.boardId }, into, null);
     commit();
     openLink(first).catch(() => {}); // the error could quote the link
     return true;

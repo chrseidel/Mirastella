@@ -23,8 +23,9 @@ const TOAST_MS = 6000; // how long a deletion can be undone
 // What the sidebar can do to the library. `commit` saves it and tells the UI; `notify` only tells.
 function libraryActions({ getState, commit, notify, dropBoard, t }) {
   const has = (map, id) => typeof id === 'string' && Object.hasOwn(getState()[map], id);
-  // The last deletion, while its toast shows: what `library.restore` takes, and the toast's timer.
-  // A newer deletion replaces it, so Undo restores only what the toast names.
+  // The deletions made while the toast shows, oldest first: what `library.restore` takes for each,
+  // and the toast's timer. Each new one joins them and starts the six seconds again; Undo restores
+  // them all, so that a held or repeated delete loses nothing.
   let undoing = null;
 
   function forget() {
@@ -65,31 +66,35 @@ function libraryActions({ getState, commit, notify, dropBoard, t }) {
     if (kind === 'folder' && id !== 'inbox' && has('folders', id)) undo = library.deleteFolder(state, id);
     if (kind === 'board' && has('boards', id)) undo = library.removeBoard(state, id);
     if (!undo) return false;
+    const undos = [...(undoing?.undos ?? []), undo];
     forget();
     const timer = setTimeout(() => {
       undoing = null;
       notify();
     }, TOAST_MS);
-    undoing = { undo, timer };
+    undoing = { undos, timer };
     commit();
     if (kind === 'board') await dropBoard(id); // its page would add the board again
     return true;
   }
 
-  // Restores what the shown toast names, password included. False when there is no toast.
+  // Restores everything the shown toast counts, newest first, passwords included. False when there is
+  // no toast.
   function undo() {
     if (!undoing) return false;
-    const { undo: value } = undoing;
+    const { undos } = undoing;
     forget();
-    library.restore(getState(), value);
+    for (const value of [...undos].reverse()) library.restore(getState(), value);
     commit();
     return true;
   }
 
-  // Its text follows the language; the name is as it was deleted.
+  // Its text follows the language; a name is as it was deleted.
   function toast() {
     if (!undoing) return null;
-    const { undo: value } = undoing;
+    const { undos } = undoing;
+    if (undos.length > 1) return { text: t('toast.deletedMany', { count: undos.length }), undo: true };
+    const [value] = undos;
     const name = value.kind === 'folder' ? value.folders[0].name : boardTitle(t, value.board);
     return { text: t('toast.deleted', { name }), undo: true };
   }

@@ -74,6 +74,7 @@ const STRINGS = {
     // The ⋯ menu of a row, and the + menu.
     'context.more': 'More actions for {name}',
     'context.rename': 'Rename',
+    'context.newFolderInside': 'New folder inside',
     'context.moveTo': 'Move to…',
     'context.setPassword': 'Set password',
     'context.delete': 'Delete',
@@ -89,6 +90,7 @@ const STRINGS = {
     'edit.save': 'save',
     'edit.cancel': 'cancel',
     'toast.deleted': '“{name}” deleted',
+    'toast.deletedMany': '{count} items deleted',
     'toast.undo': 'Undo',
     'confirm.deletePassword': 'Delete the saved password for “{title}”?',
     'confirm.deletePassword.detail': 'It cannot be restored. The board itself is not changed.',
@@ -214,6 +216,7 @@ const STRINGS = {
 
     'context.more': 'Weitere Aktionen für {name}',
     'context.rename': 'Umbenennen',
+    'context.newFolderInside': 'Neuer Ordner darin',
     'context.moveTo': 'Verschieben nach …',
     'context.setPassword': 'Passwort festlegen',
     'context.delete': 'Löschen',
@@ -229,6 +232,7 @@ const STRINGS = {
     'edit.save': 'speichern',
     'edit.cancel': 'abbrechen',
     'toast.deleted': '„{name}“ gelöscht',
+    'toast.deletedMany': '{count} Elemente gelöscht',
     'toast.undo': 'Rückgängig',
     'confirm.deletePassword': 'Gespeichertes Passwort für „{title}“ löschen?',
     'confirm.deletePassword.detail': 'Es kann nicht wiederhergestellt werden. Das Board selbst bleibt unverändert.',

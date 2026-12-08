@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { ipcMain } = require('electron');
 const { startApp, waitFor, inPage, close } = require('./helpers');
 const { createLibrary, recordBoard, addFolder } = require('../../src/core/library');
 const store = require('../../src/core/store');
@@ -128,7 +129,7 @@ exports.tests = (temp) => {
 
     ['the menu of a folder and of a board, entirely within the sidebar; no Duplicate', async () => {
       await openMenuOf('Workshops');
-      assert.deepEqual(await menuItems(), ['Rename F2', 'Move to…', '---', 'Delete ⌫']);
+      assert.deepEqual(await menuItems(), ['Rename F2', 'New folder inside', 'Move to…', '---', 'Delete ⌫']);
       assert.ok(within(await rect('document.querySelector("#menu")'), await sidebarRect()), 'inside the sidebar');
       assert.equal(await ui(`getComputedStyle(document.querySelector('#menu .danger')).color`),
         await ui(`(() => { const probe = document.createElement('span'); probe.style.color = 'var(--danger)';
@@ -153,6 +154,8 @@ exports.tests = (temp) => {
       await press('F10', ['shift']);
       await waitFor(menuOpen, 'the menu');
       assert.equal(await focused(), 'item:Rename');
+      await press('Down');
+      assert.equal(await focused(), 'item:New folder inside');
       await press('Down');
       assert.equal(await focused(), 'item:Move to…');
       await press('Down');
@@ -277,6 +280,27 @@ exports.tests = (temp) => {
       await shows(rows, ['Workshops', '  Retro', '  Canvas', '  Voting', '  Kunden', 'Archive', 'Inbox', '  Note'], 'into a closed folder');
     }],
 
+    ['New folder inside opens the folder and takes the name in its row', async () => {
+      await openMenuOf('Archive');
+      await chooseItem('New folder inside');
+      await shows(rows, ['Workshops', '  Retro', '  Canvas', '  Voting', '  Kunden', 'Archive', '  Old', '  [New Folder]', 'Inbox',
+        '  Note'], 'the field in Archive');
+      await press('Escape');
+      await shows(rows, ['Workshops', '  Retro', '  Canvas', '  Voting', '  Kunden', 'Archive', '  Old', 'Inbox', '  Note'], 'nothing new');
+      await openMenuOf('Archive');
+      await chooseItem('New folder inside');
+      await waitFor(() => ui('document.activeElement?.matches("input.rename")'), 'the field');
+      await ui('document.querySelector("input.rename").value = "2025"; null');
+      await press('Return');
+      await shows(rows, ['Workshops', '  Retro', '  Canvas', '  Voting', '  Kunden', 'Archive', '  Old', '  2025', 'Inbox', '  Note'],
+        'the subfolder');
+      const sub = Object.values(state().folders).find((folder) => folder.name === '2025');
+      assert.equal(sub.parentId, archive);
+      await ui(`window.keeper.remove('folder', ${JSON.stringify(sub.id)})`);
+      await ui(`window.keeper.toggleFolder(${JSON.stringify(archive)})`);
+      await shows(rows, ['Workshops', '  Retro', '  Canvas', '  Voting', '  Kunden', 'Archive', 'Inbox', '  Note'], 'as before');
+    }],
+
     ['Set password opens the password dialog for that board', async () => {
       await openMenuOf('Retro');
       await chooseItem('Set password');
@@ -385,14 +409,23 @@ exports.tests = (temp) => {
       assert.equal(saved().boards['v='].order, 0);
     }],
 
-    ['⌫ in a text field types; Inbox cannot be deleted', async () => {
+    ['⌫ in a text field types; Inbox, Recent rows and a held key delete nothing', async () => {
       await ui('document.querySelector("#search").focus(); null');
       await press('Backspace');
       await focusRow('Inbox');
       await press('Backspace');
-      await pause(100);
+      await ui('document.querySelector("#recent .row").focus(); null');
+      const recent = await ui('document.activeElement.dataset.id');
+      await press('Backspace');
+      await press('Delete');
+      await focusRow('Canvas');
+      send({ type: 'keyDown', keyCode: 'Backspace', modifiers: ['isAutoRepeat'] }); // held down: the repeats
+      send({ type: 'keyUp', keyCode: 'Backspace' });
+      await pause(150);
       assert.equal(await toast(), null);
       assert.ok(state().folders.inbox);
+      assert.ok(state().boards[recent], 'the Recent board');
+      assert.ok(state().boards['c='], 'Canvas');
     }],
 
     ['deleting a folder moves its boards to the Inbox; Undo puts them back', async () => {
@@ -405,17 +438,24 @@ exports.tests = (temp) => {
       assert.equal(state().boards['added='].folderId, Object.values(state().folders).find((f) => f.name === 'Kunden').id);
     }],
 
-    ['a second delete replaces the toast; Undo restores only what it names', async () => {
+    ['deletes while the toast shows add up; Undo restores them all, passwords included', async () => {
+      await ui('window.keeper.setPassword("o=", "alt")');
       await focusRow('Old');
       await press('Backspace');
       await waitFor(async () => await toast() === '“Old” deleted', 'the first toast');
       await focusRow('Canvas');
       await press('Backspace');
-      await waitFor(async () => await toast() === '“Canvas” deleted', 'the second toast');
+      await waitFor(async () => await toast() === '2 items deleted', 'the count');
+      await openMenuOf('Voting');
+      await chooseItem('Delete');
+      await waitFor(async () => await toast() === '3 items deleted', 'the count');
       assert.equal(await ui('document.querySelectorAll("#toast").length'), 1);
+      await shows(rows, ['Archive', '  Note', 'Workshops', '  Retro', '  Kunden', 'Inbox'], 'all three gone');
       await clickAt('document.querySelector("#toast-undo")');
-      await shows(rows, ['Archive', '  Note', 'Workshops', '  Voting', '  Retro', '  Canvas', '  Kunden', 'Inbox'], 'only Canvas back');
-      assert.equal(state().boards['o='], undefined);
+      await shows(rows, ['Archive', '  Old', '  Note', 'Workshops', '  Voting', '  Retro', '  Canvas', '  Kunden', 'Inbox'], 'all back');
+      assert.equal(await ui('window.keeper.revealPassword("o=")'), 'alt');
+      assert.equal(await ui('window.keeper.revealPassword("v=")'), 'geheim');
+      assert.equal(await toast(), null);
       assert.equal(await ui('window.keeper.undo()'), false, 'nothing left to undo');
     }],
 
@@ -427,21 +467,26 @@ exports.tests = (temp) => {
       await ui('window.keeper.undo()');
       await pause(300);
       // The page's title, which the board took while shown.
-      await shows(rows, ['Archive', '  Note', 'Workshops', '  Voting', '  Sprint Retro', '  Canvas', '  Kunden', 'Inbox'], 'Retro once');
+      await shows(rows, ['Archive', '  Old', '  Note', 'Workshops', '  Voting', '  Sprint Retro', '  Canvas', '  Kunden', 'Inbox'],
+        'Retro once');
       assert.equal(Object.keys(state().boards).filter((id) => id === 'r=').length, 1);
       assert.equal(await ui('document.querySelectorAll("#recent .row[data-id=\\"r=\\"]").length'), 0);
     }],
 
-    ['the toast goes after 6 seconds, and with it the undo', async () => {
+    ['the toast goes 6 seconds after the last delete, and with it the undo', async () => {
       await ui('window.keeper.remove("board", "n=")');
       await waitFor(async () => await toast() === '“Note” deleted', 'the toast');
+      await pause(3000);
+      await ui('window.keeper.remove("board", "o=")'); // starts the 6 seconds again
+      await waitFor(async () => await toast() === '2 items deleted', 'the count');
       const start = Date.now();
       await pause(5400);
-      assert.equal(await toast(), '“Note” deleted', 'still there after 5.4 s');
+      assert.equal(await toast(), '2 items deleted', 'still there 5.4 s after the last delete');
       await waitFor(async () => await toast() === null, 'the toast to go', 1500);
       assert.ok(Date.now() - start < 6800);
       assert.equal(await ui('window.keeper.undo()'), false);
       assert.equal(state().boards['n='], undefined);
+      assert.equal(state().boards['o='], undefined);
     }],
 
     ['the collapsed rail has no menus', async () => {
@@ -456,6 +501,41 @@ exports.tests = (temp) => {
       await pause(100);
       assert.equal(await menuOpen(), false);
       await ui('window.keeper.setSidebar({ collapsed: false })');
+      await close(keeper);
+    }],
+
+    ['adding a board filed elsewhere shows it where it is; a failed add leaves the field usable', async () => {
+      const other = path.join(temp, 'organise-add');
+      const library = createLibrary();
+      const kept = addFolder(library, 'Kept');
+      recordBoard(library, { id: 'filed=', title: 'Filed', folderId: kept });
+      library.importOffered = true;
+      fs.mkdirSync(other, { recursive: true });
+      store.save(path.join(other, 'library.json'), library);
+      keeper = await startApp(other);
+      const addLink = async (text) => {
+        await ui('document.querySelector("#add").click()');
+        await waitFor(menuOpen, 'the + menu');
+        await ui(`[...document.querySelectorAll('#menu [role=menuitem]')].find((item) => item.textContent === 'Add board by link').click()`);
+        await waitFor(() => ui('Boolean(document.querySelector("input.add-link"))'), 'the link field');
+        await ui(`{ const input = document.querySelector('input.add-link'); input.value = ${JSON.stringify(text)};
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); } null`);
+      };
+      await addLink('https://miro.com/app/board/filed=/');
+      await waitFor(() => keeper.boardOf(keeper.view.webContents) === 'filed=', 'the board shown');
+      assert.equal(keeper.getState().boards['filed='].folderId, kept, 'not moved to the Inbox');
+      await waitFor(() => keeper.getState().expanded.includes(kept), 'its folder opened');
+      await waitFor(async () => (await rows()).includes('  Sprint Retro'), 'the board in Kept');
+
+      // A failure in main must not leave the field stuck, with the tree no longer drawn.
+      ipcMain.removeHandler('keeper:addBoard');
+      ipcMain.handle('keeper:addBoard', () => { throw new Error('broken'); });
+      await addLink('https://miro.com/app/board/new=/');
+      await waitFor(() => ui('document.querySelector("input.add-link")?.getAttribute("aria-invalid") === "true"'), 'the refusal');
+      await ui(`document.querySelector('input.add-link').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); null`);
+      await waitFor(() => ui('document.querySelector("input.add-link") === null'), 'the field gone');
+      await ui(`window.keeper.addFolder(null, 'Later')`);
+      await waitFor(async () => (await rows()).includes('Later'), 'the tree drawn again');
       await close(keeper);
     }],
   ];

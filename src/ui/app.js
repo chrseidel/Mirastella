@@ -103,8 +103,15 @@ function editInput() {
     if (current.mode === 'board') {
       if (!keep || !value) return end(byKey ? 'add' : null);
       done = true; // until main has answered
-      if (await window.keeper.addBoard(input.value, current.folderId)) return end(null);
-      done = false;
+      let added = false;
+      try {
+        added = await window.keeper.addBoard(input.value, current.folderId);
+      } catch {
+        // Refused, as for no link: the field stays and can be changed or left with Esc.
+      } finally {
+        if (!added) done = false; // else the field, and with it the tree, would never let go
+      }
+      if (added) return end(null);
       input.setAttribute('aria-invalid', 'true');
       document.querySelector('#edit-hint')?.replaceChildren(t('add.invalid'));
       return;
@@ -739,10 +746,12 @@ function treeKey(event) {
     case 'F2':
       if (kind === 'folder' && id !== 'inbox') startEdit({ mode: 'rename', id });
       break;
+    // Only in the tree: Recent is a list of what is loaded, not a place to delete from (its menu still
+    // can). A held key repeats, which would delete one row after the other.
     case 'Backspace':
     case 'Delete':
-      if (event.shiftKey || (kind === 'folder' && id === 'inbox')) return;
-      removeItem(kind === 'folder' ? 'folder' : 'board', id, row);
+      if (event.shiftKey || row.parentElement !== tree || (kind === 'folder' && id === 'inbox')) return;
+      if (!event.repeat) removeItem(kind, id, row);
       break;
     case 'F10':
     case 'ContextMenu':
@@ -832,7 +841,8 @@ function rowEntries(item, row) {
     const rename = {
       label: t('context.rename'), key: t('key.f2'), shortcut: 'F2', action: () => startEdit({ mode: 'rename', id: item.id }),
     };
-    return [rename, moveTo, 'separator', remove];
+    const inside = { label: t('context.newFolderInside'), action: () => startNewFolder(item.id) };
+    return [rename, inside, moveTo, 'separator', remove];
   }
   // A board's name is Miro's: a new one would be overwritten by the next title, so there is no Rename.
   return [moveTo, { label: t('context.setPassword'), action: () => openDialog(item.id) }, 'separator', remove];
@@ -864,6 +874,12 @@ function openAddMenu(at) {
 async function startAdd(folderId) {
   if (!state.expanded.includes(folderId)) await window.keeper.toggleFolder(folderId);
   startEdit({ mode: 'board', folderId });
+}
+
+// So does the name field of a new folder inside another.
+async function startNewFolder(parentId) {
+  if (!state.expanded.includes(parentId)) await window.keeper.toggleFolder(parentId);
+  startEdit({ mode: 'folder', parentId });
 }
 
 addButton.addEventListener('click', () => openAddMenu(null));

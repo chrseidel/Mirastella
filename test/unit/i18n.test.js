@@ -66,6 +66,9 @@ test('the German texts use German quotes and ellipses, and the import detail fit
   assert.equal(de('toast.deleted', { name: 'Retro' }), '„Retro“ gelöscht');
   assert.equal(de('context.moveTo'), 'Verschieben nach …');
   assert.equal(createT('en')('toast.deleted', { name: 'Retro' }), '“Retro” deleted');
+  assert.equal(de('toast.deletedMany', { count: 3 }), '3 Elemente gelöscht');
+  assert.equal(createT('en')('toast.deletedMany', { count: 3 }), '3 items deleted');
+  assert.equal(de('context.newFolderInside'), 'Neuer Ordner darin');
   for (const key of ['confirm.removeBoard', 'confirm.deleteFolder', 'context.remove']) assert.ok(!Object.hasOwn(STRINGS.en, key), key);
   assert.equal(de('import.detail', { folder: 'F' }),
     'Der Import landet in einem Ordner namens „F“. Die Miro-App wird nicht verändert.');
