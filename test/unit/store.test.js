@@ -76,3 +76,75 @@ test('an unreadable file is an error, not an empty library', (t) => {
   const { dir } = tempFile(t);
   assert.throws(() => load(dir), { code: 'EISDIR' });
 });
+
+// A saved library with some top-level keys replaced; `undefined` leaves a key out.
+function withKeys(keys) {
+  return JSON.stringify({ ...createLibrary(), ...keys });
+}
+
+function loadContent(t, content) {
+  const { dir, file } = tempFile(t);
+  writeFileSync(file, content);
+  const state = load(file);
+  assert.deepEqual(readdirSync(dir), ['library.json']);
+  return state;
+}
+
+test('a missing Inbox counts as damaged', (t) => {
+  assertKeptAside(tempFile(t), withKeys({ folders: {} }));
+});
+
+test('an Inbox below another folder counts as damaged', (t) => {
+  assertKeptAside(tempFile(t), withFolders({
+    a: { id: 'a', name: 'A', parentId: null },
+    inbox: { id: 'inbox', name: 'Inbox', parentId: 'a' },
+  }));
+});
+
+test('a folder that is not an object counts as damaged', (t) => {
+  for (const folder of [null, 'A', []]) assertKeptAside(tempFile(t), withFolders({ a: folder }));
+});
+
+test('a board that is not an object counts as damaged', (t) => {
+  for (const board of [null, 'B', []]) assertKeptAside(tempFile(t), withKeys({ boards: { b: board } }));
+});
+
+test('a folder name that is not a string counts as damaged', (t) => {
+  assertKeptAside(tempFile(t), withFolders({ a: { id: 'a', parentId: null } }));
+  assertKeptAside(tempFile(t), withFolders({ a: { id: 'a', name: 7, parentId: null } }));
+});
+
+test('a board title that is not a string counts as damaged', (t) => {
+  assertKeptAside(tempFile(t), withKeys({ boards: { b: { id: 'b', folderId: 'inbox' } } }));
+  assertKeptAside(tempFile(t), withKeys({ boards: { b: { id: 'b', title: 7, folderId: 'inbox' } } }));
+});
+
+test('a board in a missing folder moves to the Inbox', (t) => {
+  const board = { id: 'b', title: 'Plan', link: 'sealed', secret: 'sealed' };
+  for (const folderId of ['gone', 'toString', undefined]) {
+    const state = loadContent(t, withKeys({ boards: { b: { ...board, folderId } } }));
+    assert.deepEqual(state.boards.b, { ...board, folderId: 'inbox' });
+  }
+});
+
+test('missing settings take their defaults', (t) => {
+  const state = loadContent(t, withKeys({ expanded: undefined, lastBoardId: undefined, importOffered: undefined }));
+  assert.deepEqual(state, createLibrary());
+});
+
+test('expanded that is not a list becomes empty', (t) => {
+  for (const expanded of [null, 'inbox', {}]) {
+    assert.deepEqual(loadContent(t, withKeys({ expanded })).expanded, []);
+  }
+});
+
+test('another version counts as damaged', (t) => {
+  for (const version of [2, '1', undefined]) assertKeptAside(tempFile(t), withKeys({ version }));
+});
+
+test('save creates the parent directory', (t) => {
+  const { dir } = tempFile(t);
+  const file = path.join(dir, 'a', 'b', 'library.json');
+  save(file, createLibrary());
+  assert.deepEqual(load(file), createLibrary());
+});

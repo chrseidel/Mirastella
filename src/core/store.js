@@ -1,5 +1,6 @@
 // The library on disk. Links and secrets arrive here already sealed by the vault.
 const fs = require('node:fs');
+const path = require('node:path');
 const { createLibrary } = require('./library');
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -14,9 +15,23 @@ function reachesRoot(folders, id) {
   return true;
 }
 
+// What cannot be repaired without guessing. `reachesRoot` also rejects folders that are not objects.
 function isLibrary(state) {
-  return isObject(state) && isObject(state.folders) && isObject(state.boards)
-    && Object.keys(state.folders).every((id) => reachesRoot(state.folders, id));
+  return isObject(state) && state.version === 1 && isObject(state.folders) && isObject(state.boards)
+    && state.folders.inbox?.parentId === null
+    && Object.keys(state.folders).every((id) => reachesRoot(state.folders, id)
+      && typeof state.folders[id].name === 'string')
+    && Object.values(state.boards).every((board) => isObject(board) && typeof board.title === 'string');
+}
+
+// Fills in what can be restored without losing anything.
+function repair(parsed) {
+  const state = { ...createLibrary(), ...parsed };
+  if (!Array.isArray(state.expanded)) state.expanded = [];
+  for (const board of Object.values(state.boards)) {
+    if (!Object.hasOwn(state.folders, board.folderId)) board.folderId = 'inbox';
+  }
+  return state;
 }
 
 // A damaged file is renamed, not overwritten, so that it can still be recovered by hand.
@@ -30,7 +45,7 @@ function load(file) {
   }
   try {
     const state = JSON.parse(text);
-    if (isLibrary(state)) return state;
+    if (isLibrary(state)) return repair(state);
   } catch {
     // Not JSON. The parser's message quotes the file, so it is dropped.
   }
@@ -40,6 +55,7 @@ function load(file) {
 
 // Writing aside and renaming means a crash never leaves half a library.
 function save(file, state) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.tmp`;
   fs.rmSync(temp, { force: true }); // a leftover would keep its own mode
   fs.writeFileSync(temp, JSON.stringify(state), { mode: 0o600, flag: 'wx' });
