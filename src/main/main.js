@@ -155,6 +155,7 @@ function createApp({
     home,
     overlay: (on) => view.setVisible(!on),
     commit,
+    vault,
     confirm: confirm ?? ((question) => askUser(win, question)),
     popupMenu: (template) => popupMenu(template, win),
     isShown: (boardId) => parseBoardUrl(view.webContents.getURL())?.boardId === boardId,

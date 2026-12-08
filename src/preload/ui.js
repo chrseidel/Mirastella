@@ -23,4 +23,8 @@ contextBridge.exposeInMainWorld('keeper', {
   setFavorite: call('setFavorite'),
   toggleFolder: call('toggleFolder'),
   showMenu: call('showMenu'),
+  copyInvite: call('copyInvite'),
+  copyPassword: call('copyPassword'),
+  revealPassword: call('revealPassword'),
+  setPassword: call('setPassword'),
 });

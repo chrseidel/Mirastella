@@ -38,4 +38,9 @@ function cleanTitle(pageTitle) {
   return title;
 }
 
-module.exports = { parseBoardUrl, boardUrl, isMiroOrigin, cleanTitle };
+// What is copied to invite someone to a board.
+function inviteText(link, password) {
+  return password ? `${link}\nPassword: ${password}` : link;
+}
+
+module.exports = { parseBoardUrl, boardUrl, isMiroOrigin, cleanTitle, inviteText };

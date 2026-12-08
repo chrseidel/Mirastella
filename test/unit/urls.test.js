@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseBoardUrl, boardUrl, isMiroOrigin, cleanTitle } = require('../../src/core/urls.js');
+const { parseBoardUrl, boardUrl, isMiroOrigin, cleanTitle, inviteText } = require('../../src/core/urls.js');
 
 test('one id for every URL form', () => {
   for (const u of ['https://miro.com/app/board/uXjVabc123=/', 'https://miro.com/app/board/uXjVabc123=',
@@ -40,4 +40,8 @@ test('Miro origin is matched exactly', () => {
   assert.equal(isMiroOrigin('https://miro.com/app/dashboard/'), true);
   for (const u of ['http://miro.com/', 'https://miro.com.evil.test/', 'https://evil.test/https://miro.com/', 'not a url'])
     assert.equal(isMiroOrigin(u), false);
+});
+test('an invite is the link, with the password when there is one', () => {
+  assert.equal(inviteText('L', 'pw'), 'L\nPassword: pw');
+  assert.equal(inviteText('L', null), 'L');
 });

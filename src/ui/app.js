@@ -2,6 +2,16 @@
 const header = document.querySelector('header');
 const tree = document.querySelector('#tree');
 const search = document.querySelector('#search');
+const copyInvite = document.querySelector('#copy-invite');
+const editPassword = document.querySelector('#edit-password');
+const footerStatus = document.querySelector('#footer-status');
+const dialog = document.querySelector('#password-dialog');
+const passwordInput = document.querySelector('#password');
+const passwordStatus = document.querySelector('#password-status');
+const revealButton = document.querySelector('#reveal-password');
+const copyButton = document.querySelector('#copy-password');
+const deleteButton = document.querySelector('#delete-password');
+const saveButton = document.querySelector('#save-password');
 
 const BOARD_DRAG = 'application/x-boardkeeper-board';
 const FOLDER_DRAG = 'application/x-boardkeeper-folder';
@@ -10,6 +20,9 @@ let state = null;
 let activeBoardId = null;
 let renamingId = null; // the folder being renamed, or about to be
 let scrolledTo = null; // the active board already scrolled into view
+// The open password dialog, or null. It names the board, so that nothing goes to the one shown later;
+// each opening makes a new object, so that a late answer can tell that its dialog is gone.
+let editing = null;
 
 // `Folder / … / Title`
 function breadcrumb(boardId) {
@@ -127,10 +140,101 @@ function startRename(folderId) {
   render();
 }
 
+// The footer and the dialog act on the shown board.
+function updateFooter() {
+  const known = Object.hasOwn(state.boards, activeBoardId);
+  copyInvite.disabled = !known;
+  editPassword.disabled = !known;
+  if (!editing) return;
+  if (editing.boardId !== activeBoardId || !known) closeDialog();
+  else updateDialog();
+}
+
+function updateDialog() {
+  const { hasPassword } = state.boards[editing.boardId];
+  passwordInput.placeholder = hasPassword ? 'Password saved' : 'No password';
+  for (const button of [revealButton, copyButton, deleteButton]) button.disabled = !hasPassword;
+  saveButton.disabled = passwordInput.value === '';
+}
+
+function openDialog() {
+  editing = { boardId: activeBoardId };
+  document.querySelector('#password-title').textContent = `Password for “${state.boards[activeBoardId].title}”`;
+  footerStatus.textContent = '';
+  updateDialog();
+  window.keeper.overlay(true); // the Miro view would cover the dialog
+  dialog.showModal();
+}
+
+// Runs at once on our own closing, and again on the `close` event, which also reports Escape.
+function dialogClosed() {
+  if (!editing || dialog.open) return;
+  editing = null;
+  passwordInput.value = '';
+  passwordInput.type = 'password';
+  passwordStatus.textContent = '';
+  window.keeper.overlay(false);
+}
+
+function closeDialog() {
+  dialog.close();
+  dialogClosed();
+}
+
+dialog.addEventListener('close', dialogClosed);
+editPassword.addEventListener('click', openDialog);
+document.querySelector('#close-password').addEventListener('click', closeDialog);
+passwordInput.addEventListener('input', updateDialog);
+
+revealButton.addEventListener('click', async () => {
+  const session = editing;
+  const password = await window.keeper.revealPassword(session.boardId);
+  if (editing !== session) return;
+  if (password === null) {
+    passwordStatus.textContent = 'Could not decrypt, password not shown';
+    return;
+  }
+  passwordInput.type = 'text';
+  passwordInput.value = password;
+  updateDialog();
+});
+
+copyButton.addEventListener('click', async () => {
+  const session = editing;
+  const copied = await window.keeper.copyPassword(session.boardId);
+  if (editing !== session) return;
+  passwordStatus.textContent = copied ? 'Password copied' : 'Could not decrypt, password not copied';
+});
+
+deleteButton.addEventListener('click', async () => {
+  const session = editing;
+  await window.keeper.setPassword(session.boardId, null);
+  if (editing === session) closeDialog();
+});
+
+dialog.querySelector('form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const session = editing;
+  if (!session || passwordInput.value === '') return;
+  const saved = await window.keeper.setPassword(session.boardId, passwordInput.value);
+  if (editing !== session) return;
+  if (saved) closeDialog();
+  else passwordStatus.textContent = 'Encryption unavailable, password not saved';
+});
+
+copyInvite.addEventListener('click', async () => {
+  const boardId = activeBoardId;
+  const copied = await window.keeper.copyInvite(boardId);
+  if (boardId !== activeBoardId) return;
+  footerStatus.textContent = copied ? 'Invite copied' : 'Could not decrypt, invite not copied';
+});
+
 window.keeper.onState((newState, boardId) => {
+  if (boardId !== activeBoardId) footerStatus.textContent = '';
   state = newState;
   activeBoardId = boardId;
   header.textContent = breadcrumb(boardId);
+  updateFooter();
   render();
 });
 window.keeper.onRename(startRename);

@@ -1,6 +1,7 @@
 // Messages between the local UI and the main process.
-const { ipcMain } = require('electron');
+const { clipboard, ipcMain } = require('electron');
 const library = require('../core/library');
+const { parseBoardUrl, boardUrl, inviteText } = require('../core/urls');
 
 const NEW_FOLDER = 'New Folder';
 
@@ -103,10 +104,66 @@ function libraryActions({ win, getState, commit, confirm, popupMenu, isShown, ho
   };
 }
 
+// Passwords and invites. A plain password leaves only through `revealPassword` and the clipboard,
+// and nothing here logs one or puts one in an error.
+function secretActions({ getState, commit, vault }) {
+  const find = (id) => (Object.hasOwn(getState().boards, id) ? getState().boards[id] : null);
+  let writing = Promise.resolve();
+
+  async function revealPassword(id) {
+    const secret = find(id)?.secret;
+    return secret ? vault.open(secret) : null;
+  }
+
+  // False when there is no password or it cannot be decrypted.
+  async function copyPassword(id) {
+    const password = await revealPassword(id);
+    if (password === null) return false;
+    await clipboard.writeText(password);
+    return true;
+  }
+
+  // False rather than an invite that lacks the saved link or password.
+  async function copyInvite(id) {
+    const board = find(id);
+    if (!board) return false;
+    const link = board.link ? await vault.open(board.link) : null;
+    const password = board.secret ? await vault.open(board.secret) : null;
+    if ((board.link && link === null) || (board.secret && password === null)) return false;
+    const shared = parseBoardUrl(link)?.boardId === id;
+    await clipboard.writeText(inviteText(shared ? link : boardUrl(id), password));
+    return true;
+  }
+
+  async function writePassword(id, text) {
+    const board = find(id);
+    if (!board) return false;
+    const secret = text === null ? null : await vault.seal(text);
+    // Without encryption the old password stays. The board may also have been removed meanwhile.
+    if ((text !== null && secret === null) || find(id) !== board) return false;
+    board.secret = secret;
+    commit();
+    return true;
+  }
+
+  // `text` null deletes the password; false means nothing was changed.
+  // Sealing takes a while: one chain keeps a later change from being overtaken.
+  function setPassword(id, text) {
+    if (text !== null && (typeof text !== 'string' || text === '')) return false;
+    const done = writing.then(() => writePassword(id, text));
+    writing = done.catch(() => {});
+    return done;
+  }
+
+  return { revealPassword, copyPassword, copyInvite, setPassword };
+}
+
 function registerIpc({ openBoard, openLink, overlay, ...context }) {
   const { win, getState, home } = context;
   const uiState = () => toUiState(getState());
-  const handlers = { getState: uiState, openBoard, openLink, home, overlay, ...libraryActions(context) };
+  const handlers = {
+    getState: uiState, openBoard, openLink, home, overlay, ...libraryActions(context), ...secretActions(context),
+  };
 
   for (const [name, handler] of Object.entries(handlers)) {
     ipcMain.handle(`keeper:${name}`, (event, ...args) => {

@@ -153,3 +153,60 @@ aside input {
   font-size: 11px;
   color: var(--muted);
 }
+
+footer {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+footer button,
+dialog button,
+dialog input {
+  font: inherit;
+}
+
+#footer-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+dialog {
+  width: 340px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+dialog h1 {
+  margin: 0 0 12px;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.line {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#password {
+  flex: 1;
+  min-width: 0;
+}
+
+#password-status {
+  min-height: 1.3em;
+  margin: 8px 0;
+  color: var(--muted);
+}
+
+#delete-password {
+  margin-right: auto;
+}
