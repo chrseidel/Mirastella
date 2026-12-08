@@ -172,3 +172,22 @@ test('a saved sidebar width out of range is clamped', (t) => {
   assert.equal(loadContent(t, withKeys({ sidebarWidth: 50 })).sidebarWidth, 200);
   assert.equal(loadContent(t, withKeys({ sidebarWidth: 5000 })).sidebarWidth, 480);
 });
+
+test('the temp file is synced to disk before it replaces the library', (t) => {
+  const fs = require('node:fs');
+  const { file } = tempFile(t);
+  const calls = [];
+  const fsync = fs.fsyncSync;
+  t.mock.method(fs, 'fsyncSync', (...args) => {
+    calls.push('fsync');
+    return fsync(...args);
+  });
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (...args) => {
+    calls.push('rename');
+    return rename(...args);
+  });
+  save(file, createLibrary());
+  assert.deepEqual(calls.slice(-2), ['fsync', 'rename']);
+  assert.deepEqual(load(file), createLibrary());
+});

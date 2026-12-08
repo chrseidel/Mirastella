@@ -64,7 +64,13 @@ function save(file, state) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.tmp`;
   fs.rmSync(temp, { force: true }); // a leftover would keep its own mode
-  fs.writeFileSync(temp, JSON.stringify(state), { mode: 0o600, flag: 'wx' });
+  const fd = fs.openSync(temp, 'wx', 0o600);
+  try {
+    fs.writeFileSync(fd, JSON.stringify(state));
+    fs.fsyncSync(fd); // or a power loss after the rename could leave an empty library
+  } finally {
+    fs.closeSync(fd);
+  }
   fs.renameSync(temp, file);
 }
 
