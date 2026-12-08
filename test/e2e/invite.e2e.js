@@ -17,7 +17,7 @@ exports.tests = (temp) => {
   const board = (id) => keeper.getState().boards[id];
   const file = () => fs.readFileSync(path.join(dir, 'library.json'), 'utf8');
 
-  // Runs `work` with a stand-in clipboard and returns what was written to it.
+  // Runs `work` with a stand-in clipboard and returns what was written to it. The real one stays untouched.
   async function copied(work) {
     const real = clipboard.writeText;
     const written = [];
@@ -65,13 +65,10 @@ exports.tests = (temp) => {
       await keeper.openLink(BARE);
       await keeper.openLink(SHARED);
       assert.equal(await call('setPassword', 'a=', PASSWORD), true);
-      const before = await clipboard.readText(); // the user's own, put back below
-      try {
+      const written = await copied(async () => {
         assert.equal(await call('copyInvite', 'a='), true);
-        assert.equal(await clipboard.readText(), `${SHARED}\nPassword: ${PASSWORD}`);
-      } finally {
-        await clipboard.writeText(before);
-      }
+      });
+      assert.deepEqual(written, [`${SHARED}\nPassword: ${PASSWORD}`]);
     }],
 
     ['the password is stored sealed and reaches the UI only when asked for', async () => {
