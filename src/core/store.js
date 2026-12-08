@@ -45,6 +45,10 @@ function placeUnordered(state, locale) {
   }
 }
 
+// Only a file from before the redesign has no theme.
+const isOld = (parsed) => !Object.hasOwn(parsed, 'theme');
+const OLD_SIDEBAR = 280; // the old app saved this width without any choice
+
 // Fills in what can be restored without losing anything.
 function repair(parsed, locale) {
   const state = { ...createLibrary(), ...parsed };
@@ -53,7 +57,7 @@ function repair(parsed, locale) {
   const defaults = createLibrary();
   state.sidebarWidth = defaults.sidebarWidth;
   state.sidebarCollapsed = defaults.sidebarCollapsed;
-  setSidebar(state, { width, collapsed });
+  setSidebar(state, { width: isOld(parsed) && width === OLD_SIDEBAR ? null : width, collapsed });
   const { language } = state;
   state.language = defaults.language;
   setLanguage(state, language);
@@ -109,9 +113,8 @@ function load(file, locale = '') {
     fs.renameSync(file, `${file}.damaged-${Date.now()}`);
     return createLibrary();
   }
-  // Only a file from before the redesign has no theme. The next save replaces it, so a copy that
-  // cannot be written is an error.
-  if (!Object.hasOwn(parsed, 'theme')) keepOld(file, bytes);
+  // The next save replaces an old file, so a copy that cannot be written is an error.
+  if (isOld(parsed)) keepOld(file, bytes);
   return repair(parsed, locale);
 }
 

@@ -300,3 +300,10 @@ test('a library of today gets no copy, and items without a place go to the end',
   assert.equal(loaded.theme, 'dark');
   assert.equal(loadContent(t, withKeys({ theme: 'pink' })).theme, 'system');
 });
+
+test('the width the old app saved unasked becomes the default; 280 chosen since stays', (t) => {
+  const { file } = tempFile(t);
+  writeFileSync(file, JSON.stringify({ ...oldLibrary(), sidebarWidth: 280 }));
+  assert.equal(load(file).sidebarWidth, null);
+  assert.equal(loadContent(t, withKeys({ sidebarWidth: 280 })).sidebarWidth, 280);
+});
