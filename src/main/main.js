@@ -10,6 +10,7 @@ const { recordBoard, revealBoard, addFolder, setSidebar } = require('../core/lib
 const store = require('../core/store');
 const { createVault } = require('../core/vault');
 const { readOfficial } = require('../core/importer');
+const { createPromptFlow } = require('../core/prompt-flow');
 const { miroSession, createMiroView } = require('./miro-view');
 const { createViewPool } = require('./view-pool');
 const { registerIpc } = require('./ipc');
@@ -18,6 +19,9 @@ const HOME = 'https://miro.com/app/';
 const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
 const MAX_LOADED = 5;
 const HEADER_HEIGHT = 36; // matches the top bar in src/ui/style.css
+const REJECTED = 'Saved password was rejected';
+const SAVED = 'Password saved';
+const NOT_SAVED = 'Encryption unavailable, password not saved';
 
 // Unless the action is harmless, Return is Cancel, so that a stray key press destroys nothing.
 async function askUser(win, { message, detail, action, harmless = false }) {
@@ -80,6 +84,9 @@ function createApp({
   const ses = miroSession({ partition, handleHttps });
   const releases = new Map(); // view -> its `release`
   const byContents = new Map(); // webContents -> view
+  // view -> its password prompt: { flow, queue, offer: {boardId, password}|null, message: {boardId, text}|null }.
+  // A typed password waits here for Save; it never goes to the UI.
+  const prompts = new Map();
 
   function bounds() {
     const [width, height] = win.getContentSize();
@@ -99,12 +106,14 @@ function createApp({
     view.setBounds(bounds());
     releases.set(view, release);
     byContents.set(view.webContents, view);
+    prompts.set(view, { flow: createPromptFlow(), queue: Promise.resolve(), offer: null, message: null });
     return view;
   }
 
   function destroyView(view) {
     if (!win.isDestroyed()) win.contentView.removeChildView(view);
     byContents.delete(view.webContents);
+    prompts.delete(view); // and with it any offer
     releases.get(view)();
     releases.delete(view);
   }
@@ -133,8 +142,17 @@ function createApp({
   }
   win.on('resize', layout);
 
+  // What the top bar shows of the shown view's prompt: whether saving is offered, and a message, once.
+  function promptUi() {
+    const entry = pool.shown && prompts.get(pool.shown);
+    if (!entry || activeBoardId === null) return { offer: false, message: null };
+    const message = entry.message?.boardId === activeBoardId ? entry.message.text : null;
+    if (message) entry.message = null;
+    return { offer: entry.offer?.boardId === activeBoardId, message };
+  }
+
   function notify() {
-    if (!win.isDestroyed()) win.webContents.send('state', ipc.uiState(), activeBoardId);
+    if (!win.isDestroyed()) win.webContents.send('state', ipc.uiState(), activeBoardId, promptUi());
   }
 
   function commit() {
@@ -156,6 +174,7 @@ function createApp({
   // is active, which board opens at the next start, or the folders.
   function pageChanged(view, url, title) {
     const parsed = parseBoardUrl(url);
+    promptNavigated(view, parsed?.boardId ?? null);
     const kept = pool.rekey(view, parsed?.boardId ?? HOME_KEY);
     if (view === pool.shown) return track(url, title);
     if (!kept || !parsed) return;
@@ -165,6 +184,72 @@ function createApp({
     recordBoard(state, { id: boardId, title: title && cleanTitle(title) });
     if (shareLink && title === null) keepLink(boardId, shareLink);
     commit();
+  }
+
+  // The board a view's page shows now, or null.
+  const currentBoard = (view) => (view.webContents.isDestroyed()
+    ? null : parseBoardUrl(view.webContents.getURL())?.boardId ?? null);
+
+  // What belongs to another board goes: an offer is never saved to a board it was not typed for.
+  function promptNavigated(view, boardId) {
+    const entry = prompts.get(view);
+    if (!entry) return;
+    entry.flow.navigated(boardId);
+    if (entry.offer?.boardId !== boardId) entry.offer = null;
+    if (entry.message?.boardId !== boardId) entry.message = null;
+  }
+
+  // From the view's preload, through ipc.js, which vouches for the sender and the board.
+  // One queue per view keeps the reports in order while a saved password is decrypted.
+  function promptReported(contents, boardId, kind, value) {
+    const view = byContents.get(contents);
+    const entry = view && prompts.get(view);
+    if (!entry) return;
+    // Password help may fail; the board opens anyway. The error could quote a password.
+    entry.queue = entry.queue.then(() => handlePrompt(view, entry, boardId, kind, value))
+      .catch(() => console.error('Boardkeeper: password help failed'));
+  }
+
+  async function handlePrompt(view, entry, boardId, kind, value) {
+    const current = () => prompts.get(view) === entry && currentBoard(view) === boardId;
+    if (!current()) return;
+    if (kind === 'typed') return void entry.flow.typed(boardId, value);
+    if (kind === 'ready') return answerPrompt(view, entry, boardId, entry.flow.boardReady(boardId));
+    const secret = Object.hasOwn(state.boards, boardId) ? state.boards[boardId].secret : null;
+    const saved = secret ? await vault.open(secret) : null;
+    if (current()) answerPrompt(view, entry, boardId, entry.flow.promptShown(boardId, saved));
+  }
+
+  function answerPrompt(view, entry, boardId, decision) {
+    if (!decision) return;
+    if (decision.type === 'fill') {
+      view.webContents.mainFrame.send('miro:fill', decision.password);
+      return;
+    }
+    if (decision.type === 'rejected') entry.message = { boardId, text: REJECTED };
+    if (decision.type === 'offerSave') {
+      entry.offer = { boardId: decision.boardId, password: decision.password };
+      entry.message = null;
+    }
+    notify();
+  }
+
+  // Save (`save` true) or Not now, for the offer on the shown board. False when there was none
+  // for `boardId`, or saving failed: then a stored password stays as it was.
+  async function answerOffer(boardId, save) {
+    const view = pool.shown;
+    const entry = view && prompts.get(view);
+    const offer = entry?.offer;
+    if (!offer || offer.boardId !== boardId || activeBoardId !== boardId) return false;
+    entry.offer = null;
+    if (save !== true) {
+      notify();
+      return true;
+    }
+    const saved = await ipc.setPassword(boardId, offer.password);
+    if (prompts.get(view) === entry) entry.message = { boardId, text: saved ? SAVED : NOT_SAVED };
+    notify();
+    return saved;
   }
 
   // What the shown view reports. `title` is null after a navigation, when the page still carries
@@ -317,6 +402,9 @@ function createApp({
     confirm: ask,
     popupMenu: (template) => popupMenu(template, win),
     dropBoard,
+    answerOffer,
+    isView: (contents) => byContents.has(contents),
+    onPrompt: promptReported,
   });
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([

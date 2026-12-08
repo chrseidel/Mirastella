@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Locked Board - Miro</title>
+  </head>
+  <body>
+    <!-- Stand-in for a password-protected Miro board, after what was recorded on a real one:
+         the prompt appears a few moments after load over a skeleton; the submit control is a div;
+         while checking, a spinner replaces it; a wrong password shows a status and the prompt
+         stays; once open, the prompt is gone and the board's controls and title are there. -->
+    <div data-testid="board-ui-skeleton">Loading…</div>
+    <script>
+      const PASSWORD = 'open sesame';
+      window.submitted = []; // what was submitted, for the tests
+
+      const element = (tag, testid, text = '') => {
+        const made = document.createElement(tag);
+        made.dataset.testid = testid;
+        made.textContent = text;
+        return made;
+      };
+      const byTestid = (testid) => document.querySelector(`[data-testid="${testid}"]`);
+
+      function submitControl() {
+        const button = element('div', 'rtb-password-access-input__set-btn', 'Continue');
+        button.addEventListener('click', submit);
+        return button;
+      }
+
+      function showPrompt() {
+        const prompt = document.createElement('div');
+        prompt.id = 'prompt';
+        const input = document.createElement('input');
+        input.type = 'password';
+        input.dataset.testid = 'rtb-password-access-input__input';
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') submit();
+        });
+        prompt.append(input, submitControl());
+        document.body.append(prompt);
+      }
+
+      function submit() {
+        const button = byTestid('rtb-password-access-input__set-btn');
+        if (!button) return; // already checking
+        const { value } = byTestid('rtb-password-access-input__input');
+        window.submitted.push(value);
+        byTestid('rtb-password-access-input__status')?.remove();
+        button.replaceWith(element('div', 'rtb-password-access-input__spinner'));
+        setTimeout(() => (value === PASSWORD ? open() : refuse()), 150);
+      }
+
+      function refuse() {
+        const spinner = byTestid('rtb-password-access-input__spinner');
+        spinner.replaceWith(submitControl());
+        document.querySelector('#prompt').append(element('p', 'rtb-password-access-input__status', 'Wrong password'));
+      }
+
+      function open() {
+        document.querySelector('#prompt').remove();
+        byTestid('board-ui-skeleton').remove();
+        document.body.append(element('div', 'canvas-controls-wrapper'), element('h1', 'board-title', 'Locked Board'));
+      }
+
+      setTimeout(showPrompt, 300);
+    </script>
+  </body>
+</html>

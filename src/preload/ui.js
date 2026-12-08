@@ -28,4 +28,5 @@ contextBridge.exposeInMainWorld('keeper', {
   copyPassword: call('copyPassword'),
   revealPassword: call('revealPassword'),
   setPassword: call('setPassword'),
+  answerOffer: call('answerOffer'),
 });

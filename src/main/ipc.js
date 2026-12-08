@@ -4,6 +4,10 @@ const library = require('../core/library');
 const { parseBoardUrl, boardUrl, inviteText } = require('../core/urls');
 
 const NEW_FOLDER = 'New Folder';
+const MIRO_ORIGIN = 'https://miro.com';
+const PROMPT_CHANNEL = 'miro:prompt';
+const PROMPT_KINDS = new Set(['shown', 'typed', 'ready']);
+const MAX_TYPED = 1024; // longer is no password
 
 // The library as the UI may see it: whether a link or password exists, never its value.
 function toUiState(state) {
@@ -157,12 +161,28 @@ function secretActions({ getState, commit, vault }) {
   return { revealPassword, copyPassword, copyInvite, setPassword };
 }
 
-function registerIpc({ openBoard, openLink, overlay, setSidebar, ...context }) {
+// What the Miro preload reports about a board's password prompt. Only a view's own top frame on
+// https://miro.com is heard, and the board is the one that frame shows, never one the message names.
+// `onPrompt(contents, boardId, kind, value)`; `value` is the typed text, for `typed` only.
+function promptListener({ isView, onPrompt }) {
+  return (event, kind, value) => {
+    const contents = event.sender;
+    const frame = event.senderFrame;
+    if (!isView(contents) || !frame || frame !== contents.mainFrame || frame.origin !== MIRO_ORIGIN) return;
+    const boardId = parseBoardUrl(frame.url)?.boardId;
+    if (!boardId || !PROMPT_KINDS.has(kind)) return;
+    if (kind === 'typed' && (typeof value !== 'string' || value.length > MAX_TYPED)) return;
+    onPrompt(contents, boardId, kind, kind === 'typed' ? value : undefined);
+  };
+}
+
+function registerIpc({ openBoard, openLink, overlay, setSidebar, answerOffer, isView, onPrompt, ...context }) {
   const { win, getState, home } = context;
   const uiState = () => toUiState(getState());
+  const secrets = secretActions(context);
   const handlers = {
-    getState: uiState, openBoard, openLink, home, overlay, setSidebar,
-    ...libraryActions(context), ...secretActions(context),
+    getState: uiState, openBoard, openLink, home, overlay, setSidebar, answerOffer,
+    ...libraryActions(context), ...secrets,
   };
 
   for (const [name, handler] of Object.entries(handlers)) {
@@ -172,10 +192,15 @@ function registerIpc({ openBoard, openLink, overlay, setSidebar, ...context }) {
     });
   }
 
+  const prompt = promptListener({ isView, onPrompt });
+  ipcMain.on(PROMPT_CHANNEL, prompt);
+
   return {
     uiState,
+    setPassword: secrets.setPassword,
     dispose: () => {
       for (const name of Object.keys(handlers)) ipcMain.removeHandler(`keeper:${name}`);
+      ipcMain.removeListener(PROMPT_CHANNEL, prompt);
     },
   };
 }

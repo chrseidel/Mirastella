@@ -1,9 +1,12 @@
 // The views that show Miro, and what the pages in them and in their popups may do.
+const path = require('node:path');
 const { WebContentsView, session } = require('electron');
 const { parseBoardUrl, isMiroOrigin } = require('../core/urls');
 
 const PERMISSIONS = new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);
 const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false };
+// Only the views get the prompt preload; it acts in their top frame on https://miro.com alone.
+const VIEW_PREFERENCES = { ...WEB_PREFERENCES, preload: path.join(__dirname, '../preload/miro.js') };
 const ABORTED = -3; // net::ERR_ABORTED: a newer navigation took over, nothing failed
 
 const isHttps = (url) => URL.parse(url)?.protocol === 'https:';
@@ -25,7 +28,7 @@ function miroSession({ partition, handleHttps }) {
 // `onBroken()` reports a crashed renderer or a failed load: the view is no use any more.
 // Returns the view and `release()`, which removes the listeners and closes the page.
 function createMiroView({ session: ses, show, onPage, onBroken }) {
-  const view = new WebContentsView({ webPreferences: { ...WEB_PREFERENCES, session: ses } });
+  const view = new WebContentsView({ webPreferences: { ...VIEW_PREFERENCES, session: ses } });
   const contents = view.webContents;
   const listeners = [];
   const on = (name, listener) => {

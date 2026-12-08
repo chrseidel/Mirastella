@@ -79,6 +79,17 @@ header button {
   color: var(--muted);
 }
 
+#save-offer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#save-offer[hidden] {
+  display: none;
+}
+
 aside input {
   user-select: text;
 }

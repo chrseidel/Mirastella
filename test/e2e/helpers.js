@@ -6,6 +6,9 @@ const { createApp } = require('../../src/main/main');
 const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
 const BOARD_PAGE = fixture('board.html');
 const UNLOAD_PAGE = fixture('unload.html'); // served for board `busy=`; board `fail=` fails to load
+const LOCKED_PAGE = fixture('locked.html'); // served for boards whose id starts with `locked`
+// Board `framed=` holds the locked page in a frame of another origin.
+const FRAMED_PAGE = '<title>Framed - Miro</title><iframe src="https://elsewhere.test/locked"></iframe>';
 const html = (body) => new Response(body, { headers: { 'content-type': 'text/html' } });
 
 // Reversible and visibly not the plain text; no Keychain involved.
@@ -43,9 +46,11 @@ async function startApp(userDataDir, { officialSettings, answer = false, encrypt
     popupMenu: (template) => { native.menu = template; },
     handleHttps: (request) => {
       const url = new URL(request.url);
-      if (url.origin !== 'https://miro.com') return html('<title>Elsewhere</title>');
+      if (url.origin !== 'https://miro.com') return html(url.pathname === '/locked' ? LOCKED_PAGE : '<title>Elsewhere</title>');
       if (url.searchParams.has('redirect')) return Response.redirect(`${url.origin}${url.pathname}`, 302);
       if (url.pathname === '/app/board/fail=/') return Response.error();
+      if (url.pathname.startsWith('/app/board/locked')) return html(LOCKED_PAGE);
+      if (url.pathname === '/app/board/framed=/') return html(FRAMED_PAGE);
       return html(url.pathname === '/app/board/busy=/' ? UNLOAD_PAGE : BOARD_PAGE);
     },
   });

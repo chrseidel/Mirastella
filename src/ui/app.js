@@ -14,6 +14,7 @@ const revealButton = document.querySelector('#reveal-password');
 const copyButton = document.querySelector('#copy-password');
 const deleteButton = document.querySelector('#delete-password');
 const saveButton = document.querySelector('#save-password');
+const saveOffer = document.querySelector('#save-offer');
 
 const BOARD_DRAG = 'application/x-boardkeeper-board';
 const FOLDER_DRAG = 'application/x-boardkeeper-folder';
@@ -26,6 +27,7 @@ let drag = null; // { offset, width } while the sidebar's edge is held
 // The open password dialog, or null. It names the board, so that nothing goes to the one shown later;
 // each opening makes a new object, so that a late answer can tell that its dialog is gone.
 let editing = null;
+let offerBoardId = null; // the board whose typed password main offers to save; the password stays there
 
 // `Folder / … / Title`
 function breadcrumb(boardId) {
@@ -279,10 +281,25 @@ copyInvite.addEventListener('click', async () => {
   showStatus(copied ? 'Invite copied' : 'Could not decrypt, invite not copied');
 });
 
-window.keeper.onState((newState, boardId) => {
+// Save or Not now. The answer names the board, so that it cannot go to one shown meanwhile.
+function answerOffer(save) {
+  const boardId = offerBoardId;
+  if (!boardId) return;
+  offerBoardId = null;
+  saveOffer.hidden = true;
+  window.keeper.answerOffer(boardId, save);
+}
+document.querySelector('#save-offer-save').addEventListener('click', () => answerOffer(true));
+document.querySelector('#save-offer-dismiss').addEventListener('click', () => answerOffer(false));
+
+// `prompt` is the shown board's password prompt: `{offer, message}`.
+window.keeper.onState((newState, boardId, prompt) => {
   if (boardId !== activeBoardId) showStatus('');
   state = newState;
   activeBoardId = boardId;
+  offerBoardId = prompt?.offer ? boardId : null;
+  saveOffer.hidden = !offerBoardId;
+  if (prompt?.message) showStatus(prompt.message);
   crumbs.textContent = breadcrumb(boardId);
   crumbs.title = crumbs.textContent;
   applySidebar();
