@@ -1,0 +1,27 @@
+/* The sizes match the view bounds set in src/main/main.js. */
+:root {
+  color-scheme: light dark;
+  font: 13px system-ui;
+}
+
+body {
+  display: grid;
+  grid-template: 36px 1fr 48px / 280px 1fr;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+}
+
+aside {
+  grid-row: 1 / -1;
+  overflow: auto;
+  border-right: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+header {
+  padding: 0 12px;
+  overflow: hidden;
+  line-height: 36px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

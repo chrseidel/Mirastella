@@ -1,0 +1,63 @@
+// Shared by the e2e files: an app on a temporary directory, with every https request served locally.
+const fs = require('node:fs');
+const path = require('node:path');
+const { createApp } = require('../../src/main/main');
+
+const BOARD_PAGE = fs.readFileSync(path.join(__dirname, 'fixtures/board.html'), 'utf8');
+const html = (body) => new Response(body, { headers: { 'content-type': 'text/html' } });
+
+// Reversible and visibly not the plain text; no Keychain involved.
+const xor = (bytes) => Buffer.from(bytes.map((byte) => byte ^ 0x5a));
+function fakeSafeStorage() {
+  const storage = {
+    available: true,
+    isAsyncEncryptionAvailable: async () => storage.available,
+    encryptStringAsync: async (text) => xor(Buffer.from(text)),
+    decryptStringAsync: async (bytes) => ({ result: xor(bytes).toString(), shouldReEncrypt: false }),
+  };
+  return storage;
+}
+
+let partitions = 0;
+
+// Resolves once the first page has loaded. Electron's `loadURL` may otherwise resolve on that
+// page's `did-finish-load`, so an `openLink` called too early would look finished before it is.
+async function startApp(userDataDir) {
+  const safeStorage = fakeSafeStorage();
+  const keeper = createApp({
+    userDataDir,
+    partition: `e2e-${++partitions}`, // no `persist:` prefix, so it lives in memory
+    show: false,
+    safeStorage,
+    handleHttps: (request) => {
+      const url = new URL(request.url);
+      if (url.origin !== 'https://miro.com') return html('<title>Elsewhere</title>');
+      if (url.searchParams.has('redirect')) return Response.redirect(`${url.origin}${url.pathname}`, 302);
+      return html(BOARD_PAGE);
+    },
+  });
+  const contents = keeper.view.webContents;
+  await waitFor(() => contents.getURL() !== '' && !contents.isLoading(), 'the first page');
+  return { ...keeper, safeStorage };
+}
+
+async function waitFor(check, what, ms = 5000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+const inPage = (contents, code) => contents.executeJavaScript(code, true);
+const header = (keeper) => inPage(keeper.win.webContents, 'document.querySelector("header")?.textContent');
+
+async function close(keeper) {
+  const closed = new Promise((resolve) => keeper.win.once('closed', resolve));
+  keeper.win.destroy();
+  await closed;
+}
+
+module.exports = { startApp, waitFor, inPage, header, close, xor };

@@ -1,0 +1,128 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { BrowserWindow, Menu, clipboard } = require('electron');
+const { startApp, waitFor, inPage, header, close } = require('./helpers');
+
+const SHARED = 'https://miro.com/app/board/a=/?share_link_id=1';
+
+exports.tests = (temp) => {
+  let keeper;
+  const ui = (code) => inPage(keeper.win.webContents, code);
+  const page = (code) => inPage(keeper.view.webContents, code);
+  const url = () => keeper.view.webContents.getURL();
+  const settled = (target) => waitFor(() => url() === target && !keeper.view.webContents.isLoading(), target);
+  const popups = () => BrowserWindow.getAllWindows().filter((win) => win !== keeper.win);
+  const menuItem = (label) => Menu.getApplicationMenu().items
+    .flatMap((item) => item.submenu?.items ?? [])
+    .find((item) => item.label === label);
+
+  return [
+    ['one sandboxed window, with the Miro view beside the sidebar', async () => {
+      keeper = await startApp(path.join(temp, 'window'));
+      await settled('https://miro.com/app/');
+      assert.equal(BrowserWindow.getAllWindows().length, 1);
+      for (const contents of [keeper.win.webContents, keeper.view.webContents]) {
+        const preferences = contents.getLastWebPreferences();
+        assert.equal(preferences.sandbox, true);
+        assert.equal(preferences.contextIsolation, true);
+        assert.equal(preferences.nodeIntegration, false);
+      }
+      for (const [width, height] of [[1000, 700], [1100, 600]]) {
+        keeper.win.setContentSize(width, height);
+        await waitFor(() => {
+          const bounds = keeper.view.getBounds();
+          return bounds.x === 280 && bounds.y === 36 && bounds.width === width - 280 && bounds.height === height - 84;
+        }, `view bounds at ${width}x${height}`);
+      }
+    }],
+
+    ['the UI gets window.keeper and no secrets; Miro gets nothing', async () => {
+      await keeper.openLink(SHARED);
+      assert.deepEqual(await ui('Object.keys(window.keeper).sort()'),
+        ['getState', 'home', 'onState', 'openBoard', 'openLink', 'overlay']);
+      const state = await ui('window.keeper.getState()');
+      assert.deepEqual(state.boards['a='],
+        { id: 'a=', title: 'Sprint Retro', folderId: 'inbox', favorite: false, hasLink: true, hasPassword: false });
+      assert.equal(await ui('typeof require'), 'undefined');
+      assert.equal(await page('typeof window.keeper + typeof require'), 'undefinedundefined');
+      assert.equal(await header(keeper), 'Inbox / Sprint Retro');
+    }],
+
+    ['the UI can open boards and the home page, and hide the view', async () => {
+      await ui('window.keeper.home()');
+      await settled('https://miro.com/app/');
+      await waitFor(async () => await header(keeper) === '', 'an empty header');
+      await ui('window.keeper.openBoard("a=")');
+      await settled(SHARED);
+      assert.equal(await ui('window.keeper.openLink("https://example.com/")'), false);
+      assert.equal(await ui('window.keeper.openLink("https://miro.com/app/board/d=/")'), true);
+      assert.equal(url(), 'https://miro.com/app/board/d=/');
+      await ui('window.keeper.overlay(true)');
+      await waitFor(() => !keeper.view.getVisible(), 'a hidden view');
+      await ui('window.keeper.overlay(false)');
+      await waitFor(() => keeper.view.getVisible(), 'a visible view');
+    }],
+
+    ['the UI window never leaves its own page', async () => {
+      const before = keeper.win.webContents.getURL();
+      await ui('location.href = "https://miro.com/app/"; null');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(keeper.win.webContents.getURL(), before);
+    }],
+
+    ['the menu opens the clipboard link and the home page', async () => {
+      assert.equal(menuItem('Open Link from Clipboard').accelerator, 'CmdOrCtrl+L');
+      assert.equal(menuItem('Miro Home').accelerator, 'Shift+CmdOrCtrl+H');
+      assert.ok(Menu.getApplicationMenu().items.some((item) => item.role?.toLowerCase() === 'editmenu'));
+      const real = clipboard.readText;
+      clipboard.readText = async () => '  https://miro.com/app/board/e=/\n'; // the real clipboard stays untouched
+      try {
+        menuItem('Open Link from Clipboard').click();
+        await settled('https://miro.com/app/board/e=/');
+      } finally {
+        clipboard.readText = real;
+      }
+      menuItem('Miro Home').click();
+      await settled('https://miro.com/app/');
+    }],
+
+    ['only https pages are loaded', async () => {
+      await page('location.href = "http://miro.com/app/board/plain=/"; null');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(url(), 'https://miro.com/app/');
+    }],
+
+    ['a board popup opens in the view', async () => {
+      await page('window.open("https://miro.com/app/board/p=/"); null');
+      await settled('https://miro.com/app/board/p=/');
+      assert.equal(popups().length, 0);
+    }],
+
+    ['other https popups open, sharing the session; the rest do not', async () => {
+      await page('window.open("http://example.com/"); window.open("about:blank"); null');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(popups().length, 0);
+      await page('window.open("https://login.example.com/"); null');
+      const popup = await waitFor(() => popups()[0], 'a popup');
+      await waitFor(() => popup.webContents.getTitle() === 'Elsewhere', 'the popup page');
+      assert.equal(popup.webContents.session, keeper.view.webContents.session);
+      assert.equal(popup.webContents.getLastWebPreferences().sandbox, true);
+      assert.equal(popup.webContents.getLastWebPreferences().nodeIntegration, false);
+      await inPage(popup.webContents, 'window.open("https://miro.com/app/board/q=/"); null');
+      await settled('https://miro.com/app/board/q=/');
+      popup.destroy();
+    }],
+
+    ['only https://miro.com gets the clipboard and fullscreen, and nothing else', async () => {
+      const query = (name) => `navigator.permissions.query({ name: "${name}" }).then((status) => status.state)`;
+      assert.equal(await page(query('clipboard-read')), 'granted');
+      assert.equal(await page(query('geolocation')), 'denied');
+      assert.equal(await page(query('notifications')), 'denied');
+      assert.equal(await page('Notification.requestPermission()'), 'denied');
+      keeper.view.webContents.loadURL('https://example.com/').catch(() => {});
+      await settled('https://example.com/');
+      assert.equal(await page(query('clipboard-read')), 'denied');
+      await close(keeper);
+    }],
+  ];
+};
