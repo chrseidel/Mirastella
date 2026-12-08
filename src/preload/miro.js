@@ -10,10 +10,21 @@ const STATUS_SELECTOR = testid('rtb-password-access-input__status'); // a wrong 
 const SPINNER_SELECTOR = testid('rtb-password-access-input__spinner'); // checking, in place of the submit control
 const READY_SELECTOR = `${testid('canvas-controls-wrapper')}, ${testid('board-title')}`; // absent on the prompt
 
+// The board id of a path, decoded as the main process does, or null. Another address of the same
+// board (with or without the closing slash, say) is the same prompt.
+function boardOf(pathname) {
+  const match = /^\/app\/board\/([^/]+)\/?$/.exec(pathname);
+  try {
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 function watch() {
   const report = (kind, value) => ipcRenderer.send('miro:prompt', kind, value);
   const find = (selector) => document.querySelector(selector);
-  let page = window.location.pathname; // Miro may move to another board without a new page
+  let board = boardOf(window.location.pathname); // Miro may move to another board without a new page
   let prompted = false; // a prompt was reported, and the board has not opened since
   let check = null; // after a submit until its result is known: { spinner: seen yet }
   let open = false;
@@ -22,8 +33,9 @@ function watch() {
   // Reports what has changed since the last look. A re-created input is the same prompt, and a
   // status counts as a rejection only once a submitted password has been checked.
   function look() {
-    if (window.location.pathname !== page) {
-      page = window.location.pathname;
+    const now = boardOf(window.location.pathname);
+    if (now !== board) {
+      board = now;
       prompted = false;
       check = null;
     }
@@ -58,9 +70,10 @@ function watch() {
 
   // A submit starts a check. What was submitted is reported as it stands now, so that an edit
   // while checking changes nothing.
+  // While the spinner shows, a check is already running and Miro takes no new submit.
   function submitted() {
     const input = find(INPUT_SELECTOR);
-    if (!input) return;
+    if (!input || find(SPINNER_SELECTOR)) return;
     check = { spinner: false };
     if (!filling) report('typed', input.value);
   }

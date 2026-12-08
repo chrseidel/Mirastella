@@ -64,7 +64,7 @@ exports.tests = (temp) => {
     ['a saved password is filled and submitted once', async () => {
       const state = createLibrary();
       const ids = ['lockedA=', 'lockedB=', 'lockedC=', 'lockedD=', 'lockedE=', 'framed=', 'b=',
-        'lockedstatus=', 'lockedremount=', 'lockedearly=', 'lockedslow='];
+        'lockedstatus=', 'lockedremount=', 'lockedearly=', 'lockedslow=', 'lockedslowpath='];
       for (const id of ids) {
         recordBoard(state, { id, title: id });
       }
@@ -74,6 +74,7 @@ exports.tests = (temp) => {
       state.boards['lockedstatus='].secret = seal(RIGHT);
       state.boards['lockedremount='].secret = seal(RIGHT);
       state.boards['lockedearly='].secret = seal('wrong');
+      state.boards['lockedslowpath='].secret = seal(RIGHT);
       state.lastBoardId = 'lockedA=';
       store.save(path.join(dir, 'library.json'), state);
 
@@ -206,6 +207,33 @@ exports.tests = (temp) => {
       await ui('document.querySelector("#save-offer-save").click()');
       await showsStatus('Password saved');
       assert.equal(unseal(board('lockedslow=').secret), RIGHT);
+    }],
+
+    ['Enter while the check runs is no new submit', async () => {
+      await keeper.openLink(link('lockedslowenter='));
+      const contents = shown();
+      await typeAndSubmit(contents, RIGHT);
+      await waitFor(() => has(contents, testid('rtb-password-access-input__spinner')), 'the check');
+      await contents.insertText(' and more');
+      await inPage(contents, `document.querySelector('${INPUT}')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); null`);
+      await opened(contents);
+      await waitFor(offered, 'the save offer');
+      await ui('document.querySelector("#save-offer-save").click()');
+      await showsStatus('Password saved');
+      assert.equal(unseal(board('lockedslowenter=').secret), RIGHT);
+    }],
+
+    ['a new address for the same board is no new prompt', async () => {
+      const contents = await show('lockedslowpath=');
+      await waitFor(() => has(contents, testid('rtb-password-access-input__spinner')), 'the check');
+      // The page keeps changing, as Miro's does, so the preload looks again at the new address.
+      await inPage(contents, `history.replaceState(null, '', '/app/board/lockedslowpath=');
+        document.body.append(document.createElement('div')); null`);
+      await opened(contents);
+      await pause(300);
+      assert.deepEqual(await submitted(contents), [RIGHT]);
+      assert.equal(await status(), '');
     }],
 
     ['a prompt in a frame of another origin triggers nothing', async () => {
