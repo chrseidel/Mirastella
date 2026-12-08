@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { startApp, waitFor, inPage, header, close, xor } = require('./helpers');
 const { inviteText } = require('../../src/core/urls');
+const { createT } = require('../../src/core/i18n');
 
 const SHARED = 'https://miro.com/app/board/a=/?share_link_id=1';
 const unseal = (sealed) => xor(Buffer.from(sealed, 'base64')).toString();
@@ -112,7 +113,7 @@ exports.tests = (temp) => {
 
     ['a pasted invite opens its link; the password line goes nowhere', async () => {
       const invited = 'https://miro.com/app/board/invited=/?share_link_id=123';
-      assert.equal(await keeper.openLink(inviteText(invited, 'hunter2')), true);
+      assert.equal(await keeper.openLink(inviteText(invited, 'hunter2', createT('de'))), true);
       await waitFor(() => url() === invited && !keeper.view.webContents.isLoading(), 'the invited board');
       await waitFor(() => board('invited=')?.link, 'its share link');
       assert.equal(unseal(board('invited=').link), invited);

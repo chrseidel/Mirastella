@@ -6,7 +6,10 @@ const {
   app, BrowserWindow, Menu, clipboard, dialog, safeStorage: systemSafeStorage, shell,
 } = require('electron');
 const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
-const { recordBoard, revealBoard, addFolder, setSidebar } = require('../core/library');
+const {
+  recordBoard, revealBoard, addFolder, setSidebar, setLanguage,
+} = require('../core/library');
+const { createT, defaultLanguage } = require('../core/i18n');
 const store = require('../core/store');
 const { createVault } = require('../core/vault');
 const { readOfficial } = require('../core/importer');
@@ -15,6 +18,7 @@ const { createHistory } = require('../core/history');
 const { miroSession, createMiroView } = require('./miro-view');
 const { createViewPool } = require('./view-pool');
 const { registerIpc } = require('./ipc');
+const { setApplicationMenu } = require('./menu');
 
 const HOME = 'https://miro.com/app/';
 const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
@@ -23,17 +27,18 @@ const HEADER_HEIGHT = 36; // matches the top row in src/ui/style.css, which stan
 const LIGHT_SIZE = 14; // the height of a traffic light button
 // The style sheet keeps the top row clear to the right of these.
 const TRAFFIC_LIGHTS = { x: 12, y: (HEADER_HEIGHT - LIGHT_SIZE) / 2 };
-const REJECTED = 'Saved password was rejected';
-const SAVED = 'Password saved';
-const NOT_SAVED = 'Encryption unavailable, password not saved';
+// What the top bar says about a password prompt: keys, so that the UI can follow a language switch.
+const REJECTED = 'status.rejected';
+const SAVED = 'status.saved';
+const NOT_SAVED = 'status.notSaved';
 
 // Unless the action is harmless, Return is Cancel, so that a stray key press destroys nothing.
-async function askUser(win, { message, detail, action, harmless = false }) {
+async function askUser(win, cancel, { message, detail, action, harmless = false }) {
   const { response } = await dialog.showMessageBox(win, {
     type: harmless ? 'question' : 'warning',
     message,
     detail,
-    buttons: [action, 'Cancel'],
+    buttons: [action, cancel],
     defaultId: harmless ? 0 : 1,
     cancelId: 1,
   });
@@ -55,11 +60,13 @@ const showContextMenu = (template, win) => Menu.buildFromTemplate(template).popu
 // Call once Electron is ready. The e2e tests replace `confirm` and `popupMenu`, which are native.
 function createApp({
   userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage,
-  confirm, popupMenu = showContextMenu, officialSettings,
+  confirm, popupMenu = showContextMenu, officialSettings, locale = app.getLocale(),
 }) {
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file);
   const vault = createVault(safeStorage);
+  const language = () => state.language ?? defaultLanguage(locale);
+  const t = (key, params) => createT(language())(key, params);
   let activeBoardId = null; // the board of the shown view
   let overlaid = false; // the UI has asked for the Miro view to be out of its way
   let request = 0; // counts requests to show something, so that a slow one cannot override a later one
@@ -92,7 +99,7 @@ function createApp({
   const ses = miroSession({ partition, handleHttps });
   const releases = new Map(); // view -> its `release`
   const byContents = new Map(); // webContents -> view
-  // view -> its password prompt: { flow, queue, offer: {boardId, password}|null, message: {boardId, text}|null }.
+  // view -> its password prompt: { flow, queue, offer: {boardId, password}|null, message: {boardId, key}|null }.
   // A typed password waits here for Save; it never goes to the UI.
   const prompts = new Map();
 
@@ -154,7 +161,7 @@ function createApp({
   function promptUi() {
     const entry = pool.shown && prompts.get(pool.shown);
     if (!entry || activeBoardId === null) return { offer: false, message: null };
-    const message = entry.message?.boardId === activeBoardId ? entry.message.text : null;
+    const message = entry.message?.boardId === activeBoardId ? entry.message.key : null;
     if (message) entry.message = null;
     return { offer: entry.offer?.boardId === activeBoardId, message };
   }
@@ -249,7 +256,7 @@ function createApp({
       view.webContents.mainFrame.send('miro:fill', decision.password);
       return;
     }
-    if (decision.type === 'rejected') entry.message = { boardId, text: REJECTED };
+    if (decision.type === 'rejected') entry.message = { boardId, key: REJECTED };
     if (decision.type === 'offerSave') {
       entry.offer = { boardId: decision.boardId, password: decision.password };
       entry.message = null;
@@ -270,7 +277,7 @@ function createApp({
       return true;
     }
     const saved = await ipc.setPassword(boardId, offer.password);
-    if (prompts.get(view) === entry) entry.message = { boardId, text: saved ? SAVED : NOT_SAVED };
+    if (prompts.get(view) === entry) entry.message = { boardId, key: saved ? SAVED : NOT_SAVED };
     notify();
     return saved;
   }
@@ -404,7 +411,26 @@ function createApp({
     commit();
   }
 
-  const ask = confirm ?? ((question) => askUser(win, question));
+  const ask = confirm ?? ((question) => askUser(win, t('button.cancel'), question));
+
+  function buildMenu() {
+    setApplicationMenu(t, language(), {
+      toggleSidebar: () => changeSidebar({ collapsed: !state.sidebarCollapsed }),
+      setLanguage: changeLanguage,
+      back,
+      forward,
+      openClipboard: async () => {
+        if (!(await openLink(await clipboard.readText()))) shell.beep();
+      },
+      home,
+    });
+  }
+
+  function changeLanguage(lang) {
+    setLanguage(state, lang);
+    buildMenu();
+    commit();
+  }
 
   // Offers the official app's saved boards, once. Boards already known are left alone.
   async function offerImport() {
@@ -414,9 +440,9 @@ function createApp({
     const unknown = () => entries.filter(({ id }) => !Object.hasOwn(state.boards, id));
     const count = unknown().length;
     const yes = count > 0 && await ask({
-      message: `Import ${count} ${count === 1 ? 'board' : 'boards'} from the Miro app?`,
-      detail: 'They are added to a folder named “Imported”. The Miro app is not changed.',
-      action: 'Import',
+      message: count === 1 ? t('import.one') : t('import.many', { count }),
+      detail: t('import.detail', { folder: t('import.folder') }),
+      action: t('button.import'),
       harmless: true,
     });
     // Only share links are worth keeping; without encryption they are not kept.
@@ -428,7 +454,7 @@ function createApp({
     // Asked again: a board may have been opened in the meantime.
     const added = yes ? unknown() : [];
     if (added.length > 0) {
-      const folderId = addFolder(state, 'Imported');
+      const folderId = addFolder(state, t('import.folder'));
       for (const { id, title } of added) recordBoard(state, { id, title, link: links.get(id), folderId });
     }
     state.importOffered = true;
@@ -444,6 +470,9 @@ function createApp({
     back,
     forward,
     setSidebar: changeSidebar,
+    setLanguage: changeLanguage,
+    getLanguage: language,
+    t,
     overlay: (on) => {
       overlaid = Boolean(on);
       pool.shown?.setVisible(!overlaid);
@@ -458,37 +487,7 @@ function createApp({
     onPrompt: promptReported,
   });
 
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu' },
-    { role: 'editMenu' },
-    {
-      label: 'View',
-      submenu: [{
-        label: 'Toggle Sidebar',
-        accelerator: 'Shift+CmdOrCtrl+B', // plain ⌘B is bold in Miro
-        click: () => changeSidebar({ collapsed: !state.sidebarCollapsed }),
-      }],
-    },
-    {
-      label: 'Board',
-      submenu: [
-        // Not ⌘[ and ⌘]: some keyboards, the German one among them, need ⌥ for the brackets.
-        // Whether Miro uses these keys itself is only partly checked (its public shortcut list).
-        { label: 'Back', accelerator: 'Alt+CmdOrCtrl+Left', click: back },
-        { label: 'Forward', accelerator: 'Alt+CmdOrCtrl+Right', click: forward },
-        { type: 'separator' },
-        {
-          label: 'Open Link from Clipboard',
-          accelerator: 'CmdOrCtrl+L',
-          click: async () => {
-            if (!(await openLink(await clipboard.readText()))) shell.beep();
-          },
-        },
-        { label: 'Miro Home', accelerator: 'Shift+CmdOrCtrl+H', click: home },
-      ],
-    },
-    { role: 'windowMenu' },
-  ]));
+  buildMenu();
 
   win.webContents.on('did-finish-load', notify);
   win.on('closed', () => {
@@ -520,14 +519,16 @@ function createApp({
 // Makes the app with `create` and ties `electronApp`'s life to its window: closing it quits, even
 // while a popup is open. If it cannot be made (an unreadable library, say), `showError` says so and
 // the app quits; nothing has been written. Returns the app, or null.
-function launch(electronApp, create, showError = dialog.showErrorBox) {
+// The library may be what cannot be read, so the message follows the system language.
+function launch(electronApp, create, showError = dialog.showErrorBox, locale = app.getLocale()) {
   let keeper;
   try {
     keeper = create();
   } catch (error) {
     // Only the code: a message could quote more than a file name.
-    const reason = typeof error?.code === 'string' ? error.code : 'an unexpected error';
-    showError('Boardkeeper cannot start', `Its library could not be read (${reason}). It was left as it is.`);
+    const t = createT(defaultLanguage(locale));
+    const reason = typeof error?.code === 'string' ? error.code : t('start.unknownReason');
+    showError(t('start.failed'), t('start.detail', { reason }));
     electronApp.quit();
     return null;
   }

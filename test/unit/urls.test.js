@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { parseBoardUrl, boardUrl, isMiroOrigin, cleanTitle, inviteText } = require('../../src/core/urls.js');
+const { createT } = require('../../src/core/i18n.js');
+const en = createT('en');
 
 test('one id for every URL form', () => {
   for (const u of ['https://miro.com/app/board/uXjVabc123=/', 'https://miro.com/app/board/uXjVabc123=',
@@ -42,11 +44,12 @@ test('Miro origin is matched exactly', () => {
     assert.equal(isMiroOrigin(u), false);
 });
 test('an invite is the link, with the password when there is one', () => {
-  assert.equal(inviteText('L', 'pw'), 'L\nPassword: pw');
-  assert.equal(inviteText('L', null), 'L');
+  assert.equal(inviteText('L', 'pw', en), 'L\nPassword: pw');
+  assert.equal(inviteText('L', 'pw', createT('de')), 'L\nPasswort: pw');
+  assert.equal(inviteText('L', null, en), 'L');
 });
 test('a copied invite is no board link: its password must not ride along', () => {
-  const invite = inviteText('https://miro.com/app/board/X/?share_link_id=123', 'hunter2');
+  const invite = inviteText('https://miro.com/app/board/X/?share_link_id=123', 'hunter2', en);
   assert.equal(parseBoardUrl(invite), null);
 });
 test('whitespace or control characters anywhere are rejected', () => {

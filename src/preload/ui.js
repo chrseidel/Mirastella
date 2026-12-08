@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('keeper', {
   forward: call('forward'),
   overlay: call('overlay'),
   setSidebar: call('setSidebar'),
+  setLanguage: call('setLanguage'),
   addFolder: call('addFolder'),
   renameFolder: call('renameFolder'),
   deleteFolder: call('deleteFolder'),

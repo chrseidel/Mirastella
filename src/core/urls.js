@@ -44,9 +44,9 @@ function cleanTitle(pageTitle) {
   return title;
 }
 
-// What is copied to invite someone to a board.
-function inviteText(link, password) {
-  return password ? `${link}\nPassword: ${password}` : link;
+// What is copied to invite someone to a board, in the language of `t`.
+function inviteText(link, password, t) {
+  return password ? `${link}\n${t('invite.password', { password })}` : link;
 }
 
 module.exports = { parseBoardUrl, boardUrl, isMiroOrigin, cleanTitle, inviteText };

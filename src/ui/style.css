@@ -154,7 +154,8 @@ header button {
   display: none;
 }
 
-/* Beside a wide sidebar in a narrow window, the button asks by itself. */
+/* Beside a wide sidebar in a narrow window, some buttons take another label (`data-narrow`), and the
+   save button asks by itself. */
 @container (width < 540px) {
   header button {
     padding-inline: 4px;
@@ -164,8 +165,13 @@ header button {
     display: none;
   }
 
-  #save-offer-save::after {
-    content: ' password';
+  header button[data-narrow] {
+    font-size: 0;
+  }
+
+  header button[data-narrow]::after {
+    content: attr(data-narrow);
+    font-size: 1rem;
   }
 }
 

@@ -12,14 +12,14 @@
       <div class="titlebar">
         <!-- Moves into the top bar while the sidebar is collapsed. -->
         <span id="nav">
-          <button id="back" type="button" title="Back (⌥⌘←)" aria-label="Back" disabled>‹</button>
-          <button id="forward" type="button" title="Forward (⌥⌘→)" aria-label="Forward" disabled>›</button>
-          <button id="toggle-sidebar" type="button" title="Toggle Sidebar (⇧⌘B)" aria-label="Toggle Sidebar">◧</button>
+          <button id="back" type="button" data-i18n-title="nav.back.title" data-i18n-aria-label="nav.back" disabled>‹</button>
+          <button id="forward" type="button" data-i18n-title="nav.forward.title" data-i18n-aria-label="nav.forward" disabled>›</button>
+          <button id="toggle-sidebar" type="button" data-i18n-title="nav.sidebar.title" data-i18n-aria-label="nav.sidebar">◧</button>
         </span>
       </div>
       <div class="toolbar">
-        <input id="search" type="search" placeholder="Search…" aria-label="Search boards" spellcheck="false">
-        <button id="new-folder" type="button" title="New Folder" aria-label="New Folder">+</button>
+        <input id="search" type="search" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" spellcheck="false">
+        <button id="new-folder" type="button" data-i18n-title="folder.new" data-i18n-aria-label="folder.new">+</button>
       </div>
       <div id="tree"></div>
       <div id="resizer"></div>
@@ -28,12 +28,12 @@
       <span id="breadcrumb"></span>
       <span id="status" role="status"></span>
       <span id="save-offer" hidden>
-        <span>Save password for this board?</span>
-        <button id="save-offer-save" type="button">Save</button>
-        <button id="save-offer-dismiss" type="button">Not now</button>
+        <span data-i18n="offer.question"></span>
+        <button id="save-offer-save" type="button" data-i18n="offer.save" data-i18n-narrow="offer.saveNarrow"></button>
+        <button id="save-offer-dismiss" type="button" data-i18n="offer.dismiss"></button>
       </span>
-      <button id="copy-invite" type="button" disabled>Copy invite</button>
-      <button id="edit-password" type="button" disabled>Edit password</button>
+      <button id="copy-invite" type="button" data-i18n="top.copyInvite" data-i18n-title="top.copyInvite" data-i18n-narrow="top.copyInviteNarrow" disabled></button>
+      <button id="edit-password" type="button" data-i18n="top.editPassword" disabled></button>
     </header>
     <!-- The Miro view lies over this space. -->
     <main></main>
@@ -41,18 +41,19 @@
       <form>
         <h1 id="password-title"></h1>
         <div class="line">
-          <input id="password" type="password" aria-label="Password" autocomplete="off" spellcheck="false">
-          <button id="reveal-password" type="button">Reveal</button>
-          <button id="copy-password" type="button">Copy</button>
+          <input id="password" type="password" data-i18n-aria-label="password.label" autocomplete="off" spellcheck="false">
+          <button id="reveal-password" type="button" data-i18n="button.reveal"></button>
+          <button id="copy-password" type="button" data-i18n="button.copy"></button>
         </div>
         <p id="password-status" role="status"></p>
         <div class="line">
-          <button id="delete-password" type="button">Delete</button>
-          <button id="close-password" type="button">Close</button>
-          <button id="save-password" type="submit">Save</button>
+          <button id="delete-password" type="button" data-i18n="button.delete"></button>
+          <button id="close-password" type="button" data-i18n="button.close"></button>
+          <button id="save-password" type="submit" data-i18n="button.save"></button>
         </div>
       </form>
     </dialog>
+    <script src="../core/i18n.js"></script>
     <script src="tree.js"></script>
     <script src="app.js"></script>
   </body>

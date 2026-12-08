@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   createLibrary, recordBoard, addFolder, renameFolder, deleteFolder, moveFolder,
-  moveBoard, removeBoard, setFavorite, revealBoard, searchBoards, setSidebar,
+  moveBoard, removeBoard, setFavorite, revealBoard, searchBoards, setSidebar, setLanguage,
 } = require('../../src/core/library.js');
 
 test('new library holds only the Inbox', () => {
@@ -15,7 +15,17 @@ test('new library holds only the Inbox', () => {
     importOffered: false,
     sidebarWidth: 280,
     sidebarCollapsed: false,
+    language: null,
   });
+});
+test('the language is German or English; anything else is ignored', () => {
+  const s = createLibrary();
+  setLanguage(s, 'de');
+  assert.equal(s.language, 'de');
+  for (const other of [null, undefined, 'fr', 7, {}]) setLanguage(s, other);
+  assert.equal(s.language, 'de');
+  setLanguage(s, 'en');
+  assert.equal(s.language, 'en');
 });
 test('new board lands in Inbox; revisiting keeps its place, title and link', () => {
   const s = createLibrary();

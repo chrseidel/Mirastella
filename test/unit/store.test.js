@@ -191,3 +191,14 @@ test('the temp file is synced to disk before it replaces the library', (t) => {
   assert.deepEqual(calls.slice(-2), ['fsync', 'rename']);
   assert.deepEqual(load(file), createLibrary());
 });
+
+test('a library saved without a language still loads and follows the system', (t) => {
+  const board = { id: 'b', title: 'Plan', folderId: 'inbox', favorite: true, link: 'sealed', secret: 'sealed' };
+  const state = loadContent(t, withKeys({ boards: { b: board }, language: undefined }));
+  assert.deepEqual(state, { ...createLibrary(), boards: { b: board } });
+});
+
+test('a saved language is kept; an unknown one follows the system without counting as damage', (t) => {
+  for (const language of ['de', 'en']) assert.equal(loadContent(t, withKeys({ language })).language, language);
+  for (const language of ['fr', 7, {}, []]) assert.equal(loadContent(t, withKeys({ language })).language, null);
+});

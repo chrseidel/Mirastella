@@ -28,7 +28,8 @@ let partitions = 0;
 // Resolves once the first page has loaded. Electron's `loadURL` may otherwise resolve on that
 // page's `did-finish-load`, so an `openLink` called too early would look finished before it is.
 // `answer` is what the confirmation gets; without `officialSettings` nothing is offered for import.
-async function startApp(userDataDir, { officialSettings, answer = false, encryption = true } = {}) {
+// The locale is fixed, so that the tests do not depend on the machine's language.
+async function startApp(userDataDir, { officialSettings, answer = false, encryption = true, locale = 'en-US' } = {}) {
   const safeStorage = fakeSafeStorage();
   safeStorage.available = encryption;
   // Stand-ins for the native confirmation and context menu, which would show on screen.
@@ -39,6 +40,7 @@ async function startApp(userDataDir, { officialSettings, answer = false, encrypt
     show: false,
     safeStorage,
     officialSettings,
+    locale,
     confirm: async (question) => {
       native.asked.push(question);
       return native.answer;

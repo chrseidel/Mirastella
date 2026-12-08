@@ -42,7 +42,7 @@ exports.tests = (temp) => {
         ['addFolder', 'answerOffer', 'back', 'copyInvite', 'copyPassword', 'deleteFolder', 'forward', 'getState', 'home', 'moveBoard',
           'moveFolder',
           'onRename', 'onState', 'openBoard', 'openLink', 'overlay', 'removeBoard', 'renameFolder', 'revealPassword',
-          'setFavorite', 'setPassword', 'setSidebar', 'showMenu', 'toggleFolder']);
+          'setFavorite', 'setLanguage', 'setPassword', 'setSidebar', 'showMenu', 'toggleFolder']);
       const state = await ui('window.keeper.getState()');
       assert.deepEqual(state.boards['a='],
         { id: 'a=', title: 'Sprint Retro', folderId: 'inbox', favorite: false, hasLink: true, hasPassword: false });

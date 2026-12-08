@@ -1,0 +1,62 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { STRINGS, createT, defaultLanguage, folderName, boardTitle } = require('../../src/core/i18n');
+const { createLibrary, recordBoard } = require('../../src/core/library');
+
+const source = (file) => fs.readFileSync(path.join(__dirname, '../../src', file), 'utf8');
+
+test('both languages have the same keys and placeholders', () => {
+  assert.deepEqual(Object.keys(STRINGS.de).sort(), Object.keys(STRINGS.en).sort());
+  const holes = s => (s.match(/\{\w+\}/g) || []).sort().join();
+  for (const k of Object.keys(STRINGS.en)) assert.equal(holes(STRINGS.de[k]), holes(STRINGS.en[k]), k);
+});
+test('default follows the system', () => {
+  assert.equal(defaultLanguage('de-DE'), 'de'); assert.equal(defaultLanguage('de-AT'), 'de');
+  assert.equal(defaultLanguage('fr-FR'), 'en'); assert.equal(defaultLanguage(''), 'en');
+});
+
+test('placeholders are filled once, and what is filled in is taken literally', () => {
+  const t = createT('en');
+  assert.equal(t('import.many', { count: 3 }), 'Import 3 boards from the Miro app?');
+  assert.equal(t('invite.password', { password: '$& {password} ' }), 'Password: $& {password} ');
+});
+
+test('an unknown key or language throws', () => {
+  for (const lang of ['de', 'en']) {
+    assert.throws(() => createT(lang)('no.such.key'), /no\.such\.key/);
+    assert.throws(() => createT(lang)('toString'));
+  }
+  assert.throws(() => createT('fr'));
+});
+
+test('the Inbox and an untitled board are shown translated, other names as stored', () => {
+  const state = createLibrary();
+  const untitled = recordBoard(state, { id: 'u' });
+  const de = createT('de');
+  assert.equal(folderName(de, state.folders.inbox), 'Eingang');
+  assert.equal(folderName(createT('en'), state.folders.inbox), 'Inbox');
+  assert.equal(folderName(de, { id: 'x', name: 'Inbox' }), 'Inbox');
+  assert.equal(boardTitle(de, untitled), 'Board ohne Titel');
+  assert.equal(boardTitle(createT('en'), untitled), 'Untitled board');
+  assert.equal(boardTitle(de, { title: 'Retro' }), 'Retro');
+  assert.equal(state.folders.inbox.name, 'Inbox');
+});
+
+test('every key the sources name exists', () => {
+  const used = ['ui/app.js', 'ui/tree.js', 'main/main.js', 'main/ipc.js', 'main/menu.js', 'core/urls.js', 'core/i18n.js']
+    .flatMap((file) => [...source(file).matchAll(/(?:\bt\(|showStatus\(|showPasswordStatus\()'([\w.]+)'/g)])
+    .concat([...source('ui/index.html').matchAll(/data-i18n(?:-\w+)?="([^"]*)"/g)])
+    .map((match) => match[1]);
+  assert.ok(used.length > 40, 'the scan finds them');
+  for (const key of used) assert.ok(Object.hasOwn(STRINGS.en, key), key);
+});
+
+test('the page holds no text of its own', () => {
+  const html = source('ui/index.html').replace(/<!--[\s\S]*?-->/g, '').replace(/<title>.*<\/title>/, '');
+  assert.deepEqual([...html.matchAll(/\s(title|aria-label|placeholder)="/g)].map((match) => match[1]), []);
+  const text = [...html.matchAll(/>([^<]+)</g)].map((match) => match[1].trim()).filter((part) => /\p{L}/u.test(part));
+  assert.deepEqual(text, []);
+  assert.doesNotMatch(source('ui/style.css'), /content:\s*['"][^'"]*\p{L}/u);
+});

@@ -1,7 +1,11 @@
 // Turns the library into the rows of the sidebar. Loaded by a <script> and by the unit tests.
-function treeRows(state, query) {
+// `t` translates; the built-in names are sorted and searched as they are shown.
+function treeRows(state, query, t) {
+  const names = typeof module === 'undefined' ? window : require('../core/i18n');
   const byName = (key) => (a, b) => a[key].localeCompare(b[key], undefined, { numeric: true, sensitivity: 'base' });
-  const boards = Object.values(state.boards).sort(byName('title'));
+  const boards = Object.values(state.boards)
+    .map((board) => ({ ...board, title: names.boardTitle(t, board) }))
+    .sort(byName('title'));
   const boardRow = (board, depth) => ({ kind: 'board', id: board.id, label: board.title, depth });
 
   const needle = query.trim().toLowerCase();
@@ -12,11 +16,13 @@ function treeRows(state, query) {
   const rows = [];
   const favorites = boards.filter((board) => board.favorite);
   if (favorites.length > 0) {
-    rows.push({ kind: 'heading', id: null, label: 'FAVORITES', depth: 0 });
+    rows.push({ kind: 'heading', id: null, label: t('tree.favorites'), depth: 0 });
     rows.push(...favorites.map((board) => boardRow(board, 0)));
   }
 
-  const folders = Object.values(state.folders).sort(byName('name'));
+  const folders = Object.values(state.folders)
+    .map((folder) => ({ ...folder, name: names.folderName(t, folder) }))
+    .sort(byName('name'));
   const expanded = new Set(state.expanded);
 
   function addFolder(folder, depth) {

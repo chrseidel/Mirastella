@@ -25,6 +25,10 @@ const BOARD_DRAG = 'application/x-boardkeeper-board';
 const FOLDER_DRAG = 'application/x-boardkeeper-folder';
 
 let state = null;
+let language = null; // of the texts on the page
+let t = createT('en'); // replaced by the first state
+let statusKey = null; // the top bar's message and the dialog's, kept as keys to follow the language
+let passwordStatusKey = null;
 let activeBoardId = null;
 let renamingId = null; // the folder being renamed, or about to be
 let scrolledTo = null; // the active board already scrolled into view
@@ -38,9 +42,9 @@ let offerBoardId = null; // the board whose typed password main offers to save; 
 function breadcrumb(boardId) {
   if (!Object.hasOwn(state.boards, boardId)) return '';
   const board = state.boards[boardId];
-  const names = [board.title];
+  const names = [boardTitle(t, board)];
   for (let at = board.folderId; Object.hasOwn(state.folders, at); at = state.folders[at].parentId) {
-    names.unshift(state.folders[at].name);
+    names.unshift(folderName(t, state.folders[at]));
   }
   return names.join(' / ');
 }
@@ -96,7 +100,7 @@ function rowElement(row, dropId) {
   if (row.count) element.append(span('count', row.count));
   if (row.kind === 'board' && state.boards[row.id].hasPassword) {
     const key = span('key', '🔑');
-    key.title = 'Password saved';
+    key.title = t('tree.passwordSaved');
     element.append(key);
   }
   if (row.kind !== 'heading') {
@@ -111,7 +115,7 @@ function render() {
   if (!state || tree.querySelector('input.rename')) return;
 
   const searching = search.value.trim() !== '';
-  const rows = treeRows(state, search.value);
+  const rows = treeRows(state, search.value, t);
   // A favorite appears twice: highlight its place in the tree, which comes last.
   const activeIndex = rows.findLastIndex((row) => row.kind === 'board' && row.id === activeBoardId);
 
@@ -150,10 +154,34 @@ function startRename(folderId) {
   render();
 }
 
-// A long message is cut off; the tooltip has all of it.
-function showStatus(text) {
-  status.textContent = text;
-  status.title = text;
+// A long message is cut off; the tooltip has all of it. `key` null clears it.
+function showStatus(key) {
+  statusKey = key;
+  status.textContent = key ? t(key) : '';
+  status.title = status.textContent;
+}
+
+function showPasswordStatus(key) {
+  passwordStatusKey = key;
+  passwordStatus.textContent = key ? t(key) : '';
+}
+
+// Puts every text of the page into `next`. The tree and the breadcrumb are redrawn by the caller.
+function applyLanguage(next) {
+  if (next === language) return;
+  language = next;
+  t = createT(language);
+  document.documentElement.lang = language;
+  for (const element of document.querySelectorAll('[data-i18n]')) element.textContent = t(element.dataset.i18n);
+  // `data-i18n-<name>` holds the key of an attribute's text.
+  for (const [name, attribute] of [['title', 'title'], ['aria-label', 'aria-label'],
+    ['placeholder', 'placeholder'], ['narrow', 'data-narrow']]) {
+    for (const element of document.querySelectorAll(`[data-i18n-${name}]`)) {
+      element.setAttribute(attribute, t(element.getAttribute(`data-i18n-${name}`)));
+    }
+  }
+  showStatus(statusKey);
+  showPasswordStatus(passwordStatusKey);
 }
 
 const setSidebarWidth = (width) => document.body.style.setProperty('--sidebar-width', `${width}px`);
@@ -212,16 +240,17 @@ function updateActions() {
 }
 
 function updateDialog() {
-  const { hasPassword } = state.boards[editing.boardId];
-  passwordInput.placeholder = hasPassword ? 'Password saved' : 'No password';
+  const board = state.boards[editing.boardId];
+  const { hasPassword } = board;
+  document.querySelector('#password-title').textContent = t('password.title', { title: boardTitle(t, board) });
+  passwordInput.placeholder = hasPassword ? t('password.saved') : t('password.none');
   for (const button of [revealButton, copyButton, deleteButton]) button.disabled = !hasPassword;
   saveButton.disabled = passwordInput.value === '';
 }
 
 function openDialog() {
   editing = { boardId: activeBoardId };
-  document.querySelector('#password-title').textContent = `Password for “${state.boards[activeBoardId].title}”`;
-  showStatus('');
+  showStatus(null);
   updateDialog();
   window.keeper.overlay(true); // the Miro view would cover the dialog
   dialog.showModal();
@@ -233,7 +262,7 @@ function dialogClosed() {
   editing = null;
   passwordInput.value = '';
   passwordInput.type = 'password';
-  passwordStatus.textContent = '';
+  showPasswordStatus(null);
   window.keeper.overlay(false);
 }
 
@@ -252,7 +281,7 @@ revealButton.addEventListener('click', async () => {
   const password = await window.keeper.revealPassword(session.boardId);
   if (editing !== session) return;
   if (password === null) {
-    passwordStatus.textContent = 'Could not decrypt, password not shown';
+    showPasswordStatus('status.notShown');
     return;
   }
   passwordInput.type = 'text';
@@ -264,7 +293,7 @@ copyButton.addEventListener('click', async () => {
   const session = editing;
   const copied = await window.keeper.copyPassword(session.boardId);
   if (editing !== session) return;
-  passwordStatus.textContent = copied ? 'Password copied' : 'Could not decrypt, password not copied';
+  showPasswordStatus(copied ? 'status.passwordCopied' : 'status.passwordNotCopied');
 });
 
 deleteButton.addEventListener('click', async () => {
@@ -280,14 +309,14 @@ dialog.querySelector('form').addEventListener('submit', async (event) => {
   const saved = await window.keeper.setPassword(session.boardId, passwordInput.value);
   if (editing !== session) return;
   if (saved) closeDialog();
-  else passwordStatus.textContent = 'Encryption unavailable, password not saved';
+  else showPasswordStatus('status.notSaved');
 });
 
 copyInvite.addEventListener('click', async () => {
   const boardId = activeBoardId;
   const copied = await window.keeper.copyInvite(boardId);
   if (boardId !== activeBoardId) return;
-  showStatus(copied ? 'Invite copied' : 'Could not decrypt, invite not copied');
+  showStatus(copied ? 'status.inviteCopied' : 'status.inviteNotCopied');
 });
 
 // Save or Not now. The answer names the board, so that it cannot go to one shown meanwhile.
@@ -304,7 +333,8 @@ document.querySelector('#save-offer-dismiss').addEventListener('click', () => an
 // `prompt` is the shown board's password prompt: `{offer, message}`.
 // `frame` is what surrounds the boards: `{canBack, canForward, fullScreen}`.
 window.keeper.onState((newState, boardId, prompt, frame) => {
-  if (boardId !== activeBoardId) showStatus('');
+  if (boardId !== activeBoardId) showStatus(null);
+  applyLanguage(newState.language);
   state = newState;
   activeBoardId = boardId;
   offerBoardId = prompt?.offer ? boardId : null;

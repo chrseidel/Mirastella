@@ -17,6 +17,7 @@ function createLibrary() {
     importOffered: false,
     sidebarWidth: 280,
     sidebarCollapsed: false,
+    language: null, // null follows the system
   };
 }
 
@@ -108,6 +109,11 @@ function setSidebar(state, change) {
   if (typeof collapsed === 'boolean') state.sidebarCollapsed = collapsed;
 }
 
+// Anything but 'de' or 'en' is ignored.
+function setLanguage(state, language) {
+  if (language === 'de' || language === 'en') state.language = language;
+}
+
 // Case-insensitive match on the title, across all folders.
 function searchBoards(state, query) {
   const needle = query.toLowerCase();
@@ -117,5 +123,5 @@ function searchBoards(state, query) {
 module.exports = {
   createLibrary, recordBoard, addFolder, renameFolder, deleteFolder, moveFolder,
   moveBoard, removeBoard, setFavorite, revealBoard, searchBoards, folderPath,
-  setSidebar,
+  setSidebar, setLanguage,
 };

@@ -1,7 +1,7 @@
 // The library on disk. Links and secrets arrive here already sealed by the vault.
 const fs = require('node:fs');
 const path = require('node:path');
-const { createLibrary, setSidebar } = require('./library');
+const { createLibrary, setSidebar, setLanguage } = require('./library');
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -33,6 +33,9 @@ function repair(parsed) {
   state.sidebarWidth = defaults.sidebarWidth;
   state.sidebarCollapsed = defaults.sidebarCollapsed;
   setSidebar(state, { width, collapsed });
+  const { language } = state;
+  state.language = defaults.language;
+  setLanguage(state, language);
   if (!Array.isArray(state.expanded)) state.expanded = [];
   for (const board of Object.values(state.boards)) {
     if (!Object.hasOwn(state.folders, board.folderId)) board.folderId = 'inbox';

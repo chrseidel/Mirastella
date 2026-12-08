@@ -1,7 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createLibrary, recordBoard, addFolder, setFavorite, moveBoard } = require('../../src/core/library');
-const { treeRows } = require('../../src/ui/tree');
+const { treeRows: rowsIn } = require('../../src/ui/tree');
+const { createT } = require('../../src/core/i18n');
+
+const treeRows = (state, query) => rowsIn(state, query, createT('en'));
 
 // `kind label @depth`
 const outline = (rows) => rows.map((row) => `${row.kind} ${row.label} @${row.depth}`);
@@ -105,4 +108,14 @@ test('a query returns only the matching boards, flat', () => {
   ]);
   assert.deepEqual(treeRows(s, 'nothing'), []);
   assert.deepEqual(treeRows(s, '   '), treeRows(s, ''));
+});
+
+test('in German the Inbox, the heading and an untitled board are translated, also for the search', () => {
+  const s = createLibrary();
+  board(s, 'u');
+  setFavorite(s, 'u', true);
+  const de = createT('de');
+  assert.deepEqual(outline(rowsIn(s, '', de)), ['heading FAVORITEN @0', 'board Board ohne Titel @0', 'folder Eingang @0']);
+  assert.deepEqual(outline(rowsIn(s, 'ohne', de)), ['board Board ohne Titel @0']);
+  assert.deepEqual(rowsIn(s, 'untitled', de), []);
 });
