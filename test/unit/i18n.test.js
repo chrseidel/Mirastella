@@ -60,3 +60,15 @@ test('the page holds no text of its own', () => {
   assert.deepEqual(text, []);
   assert.doesNotMatch(source('ui/style.css'), /content:\s*['"][^'"]*\p{L}/u);
 });
+
+test('the German details are whole sentences, and the import detail fits one board or many', () => {
+  const de = createT('de');
+  assert.equal(de('confirm.removeBoard.detail'),
+    'Der gespeicherte Link und das Passwort werden aus dieser App gelöscht. Das Board bleibt in Miro erhalten.');
+  assert.equal(de('confirm.deleteFolder.detail'),
+    'Die Boards darin werden in den Eingang verschoben. Unterordner werden gelöscht.');
+  assert.equal(de('import.detail', { folder: 'F' }),
+    'Der Import landet in einem Ordner namens „F“. Die Miro-App wird nicht verändert.');
+  assert.equal(createT('en')('import.detail', { folder: 'F' }),
+    'The import goes into a folder named “F”. The Miro app is not changed.');
+});

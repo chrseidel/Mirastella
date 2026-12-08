@@ -37,6 +37,30 @@ exports.tests = (temp) => {
     return written;
   }
 
+  // The names a screen reader gets for the top bar's buttons, from Chromium's accessibility tree.
+  async function buttonNames() {
+    const tools = keeper.win.webContents.debugger;
+    tools.attach();
+    try {
+      const { nodes } = await tools.sendCommand('Accessibility.getFullAXTree');
+      return nodes.filter((node) => !node.ignored && node.role?.value === 'button').map((node) => node.name.value);
+    } finally {
+      tools.detach();
+    }
+  }
+
+  // Makes the top bar's content box (what the style sheet's breakpoint measures) `content` wide,
+  // with the save offer shown.
+  async function barWidth(content) {
+    const window = 960;
+    const sidebar = window - content - 16; // 8px of padding on each side
+    keeper.win.setContentSize(window, 700);
+    await ui(`window.keeper.setSidebar({ width: ${sidebar} })`);
+    await waitFor(async () => await ui('innerWidth') === window
+      && await ui('document.querySelector("aside").getBoundingClientRect().width') === sidebar, 'the bar width');
+    await ui('document.querySelector("#save-offer").hidden = false; null');
+  }
+
   return [
     ['a first start follows the system language', async () => {
       keeper = await startApp(path.join(temp, 'language-system'), { locale: 'de-AT' });
@@ -163,8 +187,48 @@ exports.tests = (temp) => {
         // Narrow, a button takes its shorter label; the tooltip has the whole one.
         const label = () => ui('getComputedStyle(document.querySelector("#copy-invite"), "::after").content');
         const narrow = !collapsed && width === 480;
-        assert.equal(await label(), narrow ? '"Einladung"' : 'none');
+        assert.equal(await label(), narrow ? '"Einladung" / ""' : 'none');
         assert.equal(await attribute('#copy-invite', 'title'), 'Einladung kopieren');
+      }
+      await close(keeper);
+    }],
+
+    ['in German the top bar fits at every width around the narrow labels\' breakpoint', async () => {
+      keeper = await startApp(path.join(temp, 'language-breakpoint'), { locale: 'de-DE' });
+      await keeper.openLink(BOARD);
+      for (const content of [540, 560, 575, 599, 600]) {
+        await barWidth(content);
+        const outside = await ui(`[...document.querySelectorAll('header button')]
+          .filter((button) => button.getBoundingClientRect().right > innerWidth - 8 + 0.5)
+          .map((button) => button.id)`);
+        assert.deepEqual(outside, [], `a bar ${content} wide`);
+        const asked = await ui('document.querySelector("#save-offer > span").getBoundingClientRect().width > 0');
+        assert.equal(asked, content >= 600, `the question at ${content}`);
+      }
+      await close(keeper);
+    }],
+
+    ['narrow or wide, each button has its full label as its only name', async () => {
+      keeper = await startApp(path.join(temp, 'language-names'), { locale: 'de-DE' });
+      await keeper.openLink(BOARD);
+      const narrowed = () => ui(`[...document.querySelectorAll('header button')]
+        .filter((button) => getComputedStyle(button, '::after').content !== 'none').map((button) => button.id)`);
+      for (const [content, expected] of [[500, ['save-offer-save', 'copy-invite']], [700, []]]) {
+        await barWidth(content);
+        assert.deepEqual(await narrowed(), expected, `narrowed at ${content}`);
+        const names = await buttonNames();
+        for (const name of ['Passwort speichern', 'Später', 'Einladung kopieren', 'Passwort…']) {
+          assert.ok(names.includes(name), `${name} at ${content}, got ${names.join(' | ')}`);
+        }
+      }
+      // An English label that is no shorter is left as it is.
+      await ui('window.keeper.setLanguage("en")');
+      await shows('#copy-invite', 'Copy invite');
+      await barWidth(500);
+      assert.deepEqual(await narrowed(), ['save-offer-save']);
+      const names = await buttonNames();
+      for (const name of ['Save password', 'Not now', 'Copy invite', 'Edit password']) {
+        assert.ok(names.includes(name), `${name}, got ${names.join(' | ')}`);
       }
       await close(keeper);
     }],
@@ -175,7 +239,7 @@ exports.tests = (temp) => {
       await keeper.imported;
       assert.deepEqual(keeper.native.asked[0], {
         message: '3 Boards aus der Miro-App importieren?',
-        detail: 'Sie werden in einen Ordner namens „Importiert“ gelegt. Die Miro-App wird nicht verändert.',
+        detail: 'Der Import landet in einem Ordner namens „Importiert“. Die Miro-App wird nicht verändert.',
         action: 'Importieren',
         harmless: true,
       });

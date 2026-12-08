@@ -180,6 +180,10 @@ function applyLanguage(next) {
       element.setAttribute(attribute, t(element.getAttribute(`data-i18n-${name}`)));
     }
   }
+  // A narrow label that says the same as the whole one is no use.
+  for (const element of document.querySelectorAll('[data-narrow]')) {
+    if (element.dataset.narrow === element.textContent) element.removeAttribute('data-narrow');
+  }
   showStatus(statusKey);
   showPasswordStatus(passwordStatusKey);
 }

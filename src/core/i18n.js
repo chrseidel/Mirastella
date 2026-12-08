@@ -63,7 +63,7 @@ const STRINGS = {
 
     'import.one': 'Import 1 board from the Miro app?',
     'import.many': 'Import {count} boards from the Miro app?',
-    'import.detail': 'They are added to a folder named “{folder}”. The Miro app is not changed.',
+    'import.detail': 'The import goes into a folder named “{folder}”. The Miro app is not changed.',
     'import.folder': 'Imported',
 
     'start.failed': 'Boardkeeper cannot start',
@@ -159,15 +159,15 @@ const STRINGS = {
     'context.remove': 'Aus Boardkeeper entfernen',
 
     'confirm.deleteFolder': 'Ordner „{name}“ löschen?',
-    'confirm.deleteFolder.detail': 'Seine Boards werden in den Eingang verschoben. Unterordner werden gelöscht.',
+    'confirm.deleteFolder.detail': 'Die Boards darin werden in den Eingang verschoben. Unterordner werden gelöscht.',
     'confirm.removeBoard': '„{title}“ aus Boardkeeper entfernen?',
-    'confirm.removeBoard.detail': 'Gespeicherter Link und Passwort werden aus dieser App gelöscht. Das Board bleibt in Miro erhalten.',
+    'confirm.removeBoard.detail': 'Der gespeicherte Link und das Passwort werden aus dieser App gelöscht. Das Board bleibt in Miro erhalten.',
     'confirm.deletePassword': 'Gespeichertes Passwort für „{title}“ löschen?',
     'confirm.deletePassword.detail': 'Es kann nicht wiederhergestellt werden. Das Board selbst bleibt unverändert.',
 
     'import.one': '1 Board aus der Miro-App importieren?',
     'import.many': '{count} Boards aus der Miro-App importieren?',
-    'import.detail': 'Sie werden in einen Ordner namens „{folder}“ gelegt. Die Miro-App wird nicht verändert.',
+    'import.detail': 'Der Import landet in einem Ordner namens „{folder}“. Die Miro-App wird nicht verändert.',
     'import.folder': 'Importiert',
 
     'start.failed': 'Boardkeeper kann nicht starten',

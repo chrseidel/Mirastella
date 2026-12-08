@@ -156,7 +156,7 @@ header button {
 
 /* Beside a wide sidebar in a narrow window, some buttons take another label (`data-narrow`), and the
    save button asks by itself. */
-@container (width < 540px) {
+@container (width < 600px) {
   header button {
     padding-inline: 4px;
   }
@@ -170,7 +170,7 @@ header button {
   }
 
   header button[data-narrow]::after {
-    content: attr(data-narrow);
+    content: attr(data-narrow) / ""; /* seen, not read: the button's own text stays its name */
     font-size: 1rem;
   }
 }
