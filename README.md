@@ -13,27 +13,67 @@ Whether Miro's terms of service allow an app like this has **not been checked**.
 
 ## What it does
 
-- **Sidebar:** folders, subfolders, an Inbox for new boards, favorites, search, drag and drop.
-  Right-click for New Folder, Rename, Delete, Favorite and Remove from Boardkeeper. Drag its
-  edge to resize it; ⇧⌘B hides or shows it.
-- **Merged title bar:** the top row holds the traffic lights, back and forward, the board's
-  path, Copy invite and Edit password.
+- **Sidebar:** "Recent" at the top, then "All boards": folders, subfolders and an Inbox for new
+  boards, in the order you give them. Search, drag and drop, and a footer with the legend of the
+  two signals, the language button (DE/EN) and the theme button.
+  - **Recent** lists exactly the boards held in memory (up to 5), the shown one first, with ⌃1 to
+    ⌃5. They open at once. Miro home does not count. It is empty after a start.
+  - **Signals:** a green dot means in memory; a lock means password protected, an open lock that
+    the board opened in this run. They also go into each row's screen-reader name.
+  - **Width:** a tenth of the window, at least 232 px and at most 320 px. Drag the edge to change
+    it; the width is kept. ⇧⌘B (or `[` while the sidebar has the focus) collapses it to a 52 px
+    rail with search and the Recent boards as initials.
+  - **Organise:** hover a row or give it the focus for its ⋯ menu (also right-click or ⇧F10):
+    Rename (folders only, F2), New folder inside, Move to…, Set password, Delete (⌫). Boards take
+    their name from Miro, so they have no Rename. The + beside "All boards" offers "New folder" and
+    "Add board by link" (a link or a whole invite text). Names are typed in the row: Enter saves,
+    Esc discards. Drag shows a line where the row will go; holding over a closed folder opens it
+    after 600 ms.
+  - **Delete** happens at once and shows a toast at the foot of the sidebar for 6 seconds. Undo
+    brings back everything deleted while it showed, passwords included. Deleting a folder moves its
+    boards to the Inbox. There is no ⌘Z for this, and nothing can be undone after a quit.
+- **Top bar:** back and forward, the board's folder path, its state ("In memory", "Loading…" with
+  a 2 px bar, "Password protected"), Copy invite and Edit password.
+- **Language:** German or English for all of the app's text, menus and messages included. A first
+  start follows the macOS language (German if it is German, otherwise English). Switch with the
+  DE/EN button or View > Language; it applies at once and is kept. Miro's own pages follow Miro's
+  settings.
+- **Theme:** View > Theme: System (the default; follows macOS), Light or Dark. The footer button
+  switches between light and dark. The choice is kept. It sets the app's appearance, so Miro pages
+  that follow the system follow it too.
 - **Keys:**
 
   | Key | Does |
   |---|---|
+  | ⌘K | Search (opens a collapsed sidebar); ↑ ↓ choose, Enter opens, Esc clears |
+  | ⌃1 … ⌃5 | Open a Recent board; ⌃2 goes back to the board before |
+  | ⇧⌘B | Collapse or expand the sidebar |
+  | `[` | The same, while the sidebar has the focus and no field is typed in |
+  | ↑ ↓ ← → Enter | Move in the tree, close / open a folder or go to its parent, open a board |
+  | F2, ⌫, ⇧F10 | Rename, delete, open the ⋯ menu of the focused row |
   | ⌥⌘← / ⌥⌘→ | Back / forward through the boards viewed since the app started |
   | ⌘L | Open the board link on the clipboard |
   | ⇧⌘H | Miro home |
-  | ⇧⌘B | Toggle the sidebar |
 
+  Every shortcut needs ⌘ or ⌃, apart from those in the sidebar, so typing in a Miro board is never
+  taken. The concept's ⌥1–⌥5 are ⌃1–⌃5 here, because ⌥5 and ⌥6 type brackets on a German keyboard.
 - **Loaded boards:** up to 5 pages (boards, and Miro home) stay loaded, so switching back is
   immediate. The least recently shown one is closed first.
-- **Passwords:** after you type a board password and the board opens, the top bar offers to
-  save it. A saved password is filled in once per prompt; if Miro rejects it, the top bar says
-  so and you type it yourself. Edit password shows a card in place of the board that reveals,
-  copies, changes or deletes it (Esc closes it); a deletion can be undone for 6 seconds. Copy
-  invite copies the board's link, plus the password if one is saved.
+- **Passwords:** a board counts as protected once Miro has asked for its password or one is
+  saved.
+  - **Saved password:** filled in by itself, with no card. If Miro rejects it, the top bar says so
+    and you type the password into Miro's own prompt; the new one is offered for saving.
+  - **No saved password:** a card takes the place of Miro's prompt, in the board area: type the
+    password and press Enter. "Save password" is ticked by default; the password is saved only
+    once the board has opened. A wrong one gives a red frame and "Wrong password".
+  - **Fallback:** if Miro neither opens the board nor answers within 15 seconds, the card gives way
+    to Miro's own prompt. "Show Miro's prompt" and Esc do the same at once. A password typed there
+    is offered for saving in the top bar once the board opens.
+  - The typed password passes through the app's own window on its way to Miro. It is never logged,
+    and stored only encrypted.
+  - **Edit password** (and Set password in the ⋯ menu) shows a card in the board area. It reveals,
+    copies, changes or deletes the saved password; Esc closes it. A deletion can be undone for
+    6 seconds. Copy invite copies the board's link, plus the password if one is saved.
 - **Import:** if the official Miro app's saved tabs are found on a start, Boardkeeper offers
   once to import them into a folder named "Imported". The Miro app's file is only read.
 
@@ -46,6 +86,10 @@ Everything is in `~/Library/Application Support/boardkeeper/`:
 - `Partitions/boardkeeper/`: the Miro sign-in (cookies and site data). Chromium's cache and
   history in there can hold the share links of opened boards **in plain text**, as the URLs of
   the pages it loaded; only `library.json` encrypts them.
+- `library.json.before-redesign`: the library as the old, pre-redesign app left it, copied once
+  on the first start of the redesigned app, before the library is updated in place. It is never
+  replaced or read again. To go back to the old app, quit Boardkeeper and copy it over
+  `library.json`. Its links and passwords are encrypted like the library's.
 - `library.json.damaged-<time>`: a library that could not be read is kept under this name and
   a new one is started. If the file cannot be read at all (its permissions, say), the app says
   so and quits, and leaves the file as it is.
@@ -116,3 +160,7 @@ address. A hostile script running on miro.com could imitate one and read the pas
 
     npm test        # unit tests
     npm run e2e     # inside Electron, without a network or the real Keychain
+    npm run shots   # pictures of the app with invented data, in dist/shots/
+
+All three use a temporary folder, never your data. `docs/acceptance.md` lists the concept's
+acceptance criteria and the test or picture that shows each.
