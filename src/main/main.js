@@ -32,6 +32,9 @@ const TRAFFIC_LIGHTS = { x: 20, y: (HEADER_HEIGHT - LIGHT_SIZE) / 2 };
 const REJECTED = 'status.rejected';
 const SAVED = 'status.saved';
 const NOT_SAVED = 'status.notSaved';
+// How long the unlock card waits on Miro (to ask, or to answer a password) before it gives way to Miro's own prompt.
+const UNLOCK_TIMEOUT_MS = 15000;
+const MAX_PASSWORD = 1024; // longer is no password
 
 // Unless the action is harmless, Return is Cancel, so that a stray key press destroys nothing.
 async function askUser(win, cancel, { message, detail, action, harmless = false }) {
@@ -60,7 +63,7 @@ function readSettings(file) {
 // `offscreen` renders the pages without a window on screen, so that `npm run shots` can capture them.
 function createApp({
   userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage,
-  confirm, officialSettings, locale = app.getLocale(), offscreen = false,
+  confirm, officialSettings, locale = app.getLocale(), offscreen = false, unlockTimeout = UNLOCK_TIMEOUT_MS,
 }) {
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file, locale);
@@ -69,9 +72,14 @@ function createApp({
   const t = (key, params) => createT(language())(key, params);
   let activeBoardId = null; // the board of the shown view
   let overlaid = false; // the UI has asked for the Miro view to be out of its way
-  // What the UI draws in the board area in the Miro view's place: `{type: 'edit', boardId}` or null.
+  // What the UI draws in the board area in the Miro view's place: `{type: 'edit', boardId}`,
+  // `{type: 'unlock', boardId, status: 'ready'|'checking'|'wrong'}` or null.
   // It names its board, and never holds a password.
   let card = null;
+  // What only main knows of the unlock card, while it is up: `{ view, password, save, timer }`.
+  // `password` is one typed before Miro asked, until Miro does; it goes to `view` alone.
+  let unlock = null;
+  let declined = null; // the board whose card gave way to Miro's own prompt, until another one is shown
   let request = 0; // counts requests to show something, so that a slow one cannot override a later one
   let pasted = null; // the link last asked for, in case a redirect drops its share_link_id
   let sealing = Promise.resolve();
@@ -105,7 +113,9 @@ function createApp({
   const releases = new Map(); // view -> its `release`
   const byContents = new Map(); // webContents -> view
   // view -> its password prompt: { flow, queue, offer: {boardId, password}|null, message: {boardId, key}|null,
-  // prompted: the board whose prompt it showed and has not passed yet, or null }.
+  // prompted: the board whose prompt it showed and has not passed yet, or null,
+  // opened: the board it showed open since, or null,
+  // fromCard: {boardId, save} while the last password filled came from the unlock card }.
   // A typed password waits here for Save; it never goes to the UI.
   const prompts = new Map();
   const busy = new Set(); // views whose page is loading, or has not started yet
@@ -127,12 +137,14 @@ function createApp({
       offscreen,
       onPage: (url, title) => pageChanged(view, url, title),
       onBroken: () => {
+        if (unlock?.view === view) showMiroPrompt(card.boardId);
         pool.discard(view);
         notify(); // Recent, the dots and ⌃n follow the pool
       },
       onLoading: (on) => {
         if (on) busy.add(view);
         else busy.delete(view);
+        watchUnlock();
         if (view === pool.shown) notify();
       },
     });
@@ -141,7 +153,10 @@ function createApp({
     view.setBounds(bounds());
     releases.set(view, release);
     byContents.set(view.webContents, view);
-    prompts.set(view, { flow: createPromptFlow(), queue: Promise.resolve(), offer: null, message: null, prompted: null });
+    prompts.set(view, {
+      flow: createPromptFlow(), queue: Promise.resolve(), offer: null, message: null, prompted: null, opened: null,
+      fromCard: null,
+    });
     return view;
   }
 
@@ -156,9 +171,102 @@ function createApp({
 
   const viewVisible = () => !overlaid && card === null;
 
+  // An unlock card that goes takes what was typed for it along.
   function setCard(next) {
+    if (card?.type === 'unlock' && !(next?.type === 'unlock' && next.boardId === card.boardId)) {
+      clearTimeout(unlock?.timer);
+      unlock = null;
+    }
     card = next;
     pool.shown?.setVisible(viewVisible());
+    watchUnlock();
+  }
+
+  const unlocking = (view, boardId) => card?.type === 'unlock' && card.boardId === boardId && unlock?.view === view;
+
+  // The shown board asks for a password that is not saved: the card takes the place of Miro's prompt.
+  // On arrival (`asked` false) only for a board known to be protected; when Miro asks, for any.
+  function offerUnlock(asked) {
+    const view = pool.shown;
+    const boardId = activeBoardId;
+    const entry = view && prompts.get(view);
+    if (card !== null || !entry || boardId === null || pool.keyOf(view) !== boardId) return;
+    if (declined === boardId || unlocked.has(boardId) || !Object.hasOwn(state.boards, boardId)) return;
+    const board = state.boards[boardId];
+    if (!asked && (!board.protected || board.secret || entry.opened === boardId)) return;
+    unlock = { view, password: null, save: false, timer: null };
+    setCard({ type: 'unlock', boardId, status: 'ready' });
+    win.webContents.focus(); // the page may have had the keys
+  }
+
+  function setUnlockStatus(status) {
+    clearTimeout(unlock.timer);
+    unlock.timer = null;
+    card = { ...card, status };
+    watchUnlock();
+  }
+
+  // While the card waits on Miro, to ask or to answer, a timer runs; not while the page loads. When it
+  // ends the card gives way.
+  function watchUnlock() {
+    if (!unlock) return;
+    const { view } = unlock;
+    const asked = prompts.get(view)?.prompted === card.boardId;
+    const waiting = !busy.has(view) && (card.status === 'checking' || !asked);
+    if (!waiting) {
+      clearTimeout(unlock.timer);
+      unlock.timer = null;
+      return;
+    }
+    if (unlock.timer) return;
+    const session = unlock;
+    const { boardId } = card;
+    unlock.timer = setTimeout(() => {
+      if (unlock === session) showMiroPrompt(boardId);
+    }, unlockTimeout);
+  }
+
+  // The card gives way to Miro's own prompt, which then has the keys, until another board is shown.
+  function showMiroPrompt(boardId) {
+    if (card?.type !== 'unlock' || card.boardId !== boardId) return false;
+    const { view } = unlock;
+    declined = boardId;
+    setCard(null);
+    if (view === pool.shown && !view.webContents.isDestroyed()) view.webContents.focus();
+    notify();
+    return true;
+  }
+
+  // From the card. False unless the card is up for `boardId` and takes a password now.
+  // Miro gets it when it asks, if it has not yet.
+  function unlockBoard(boardId, password, save) {
+    if (typeof password !== 'string' || password === '' || password.length > MAX_PASSWORD) return false;
+    const view = pool.shown;
+    if (!unlocking(view, boardId) || activeBoardId !== boardId || card.status === 'checking') return false;
+    const session = unlock;
+    const entry = prompts.get(view);
+    session.save = save === true;
+    setUnlockStatus('checking');
+    // In the queue, so that it comes after what the page has reported so far.
+    entry.queue = entry.queue.then(() => {
+      if (unlock !== session) return;
+      if (entry.prompted === boardId) fillFromCard(view, entry, boardId, password);
+      else session.password = password;
+    }).catch(() => console.error('Boardkeeper: password help failed'));
+    notify();
+    return true;
+  }
+
+  // Only into the page of the board it was typed for, as that page is now.
+  function fillFromCard(view, entry, boardId, password) {
+    unlock.password = null;
+    if (prompts.get(view) !== entry || currentBoard(view) !== boardId) return;
+    const decision = entry.flow.submitted(boardId, password);
+    entry.fromCard = { boardId, save: unlock.save };
+    view.webContents.mainFrame.send('miro:fill', decision.password, boardId);
+    clearTimeout(unlock.timer); // the time for an answer starts now
+    unlock.timer = null;
+    watchUnlock();
   }
 
   // For any board, shown or not. It stays until closed, until another page is asked for or shown,
@@ -170,9 +278,11 @@ function createApp({
     notify();
   }
 
-  // With `boardId`, only that board's card: a late close does not take another one away.
+  // With `boardId`, only that board's card: a late close does not take another one away. Closing the
+  // unlock card that way shows Miro's prompt.
   function closeCard(boardId) {
     if (card === null || (boardId !== undefined && card.boardId !== boardId)) return;
+    if (boardId !== undefined && card.type === 'unlock') return void showMiroPrompt(boardId);
     setCard(null);
     notify();
   }
@@ -294,6 +404,8 @@ function createApp({
     if (entry.prompted !== boardId) entry.prompted = null;
     if (entry.offer?.boardId !== boardId) entry.offer = null;
     if (entry.message?.boardId !== boardId) entry.message = null;
+    if (entry.opened !== boardId) entry.opened = null;
+    if (entry.fromCard?.boardId !== boardId) entry.fromCard = null;
   }
 
   // From the view's preload, through ipc.js, which vouches for the sender and the board.
@@ -310,17 +422,29 @@ function createApp({
   async function handlePrompt(view, entry, boardId, kind, value) {
     const current = () => prompts.get(view) === entry && currentBoard(view) === boardId;
     if (!current()) return;
-    if (kind === 'typed') return void entry.flow.typed(boardId, value);
+    if (kind === 'typed') {
+      entry.fromCard = null; // typed into Miro's own prompt: the top bar offers to save it
+      return void entry.flow.typed(boardId, value);
+    }
     if (kind === 'ready') {
+      entry.opened = boardId;
       if (entry.prompted === boardId) {
         entry.prompted = null;
         unlocked.add(boardId);
-        notify();
       }
-      return answerPrompt(view, entry, boardId, entry.flow.boardReady(boardId));
+      const decision = entry.flow.boardReady(boardId);
+      const fromCard = entry.fromCard?.boardId === boardId ? entry.fromCard : null;
+      entry.fromCard = null;
+      if (unlocking(view, boardId)) setCard(null);
+      notify();
+      // From the card, it is saved if the box was ticked, and never offered.
+      if (!fromCard) return answerPrompt(view, entry, boardId, decision);
+      if (fromCard.save && decision?.type === 'offerSave') await saveUnlocked(view, entry, boardId, decision.password);
+      return;
     }
     // A board that asks for a password is protected, whether or not one is saved, and locked again.
     entry.prompted = boardId;
+    entry.opened = null;
     if (unlocked.delete(boardId)) notify();
     const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : null;
     if (board && !board.protected) {
@@ -329,13 +453,39 @@ function createApp({
     }
     const secret = board?.secret ?? null;
     const saved = secret ? await vault.open(secret) : null;
-    if (current()) answerPrompt(view, entry, boardId, entry.flow.promptShown(boardId, saved));
+    if (!current()) return;
+    const decision = entry.flow.promptShown(boardId, saved);
+    // The card's password was wrong: the card says so; the top bar's message is about a saved one.
+    if (decision?.type === 'rejected' && entry.fromCard?.boardId === boardId) {
+      if (unlocking(view, boardId) && card.status === 'checking') setUnlockStatus('wrong');
+      return notify();
+    }
+    if (decision === null && saved === null) {
+      if (view === pool.shown && activeBoardId === boardId) offerUnlock(true);
+      if (unlocking(view, boardId)) {
+        if (unlock.password !== null) fillFromCard(view, entry, boardId, unlock.password);
+        watchUnlock();
+        notify();
+      }
+      return;
+    }
+    answerPrompt(view, entry, boardId, decision);
+  }
+
+  // The board opened with the card's password, and the box was ticked.
+  async function saveUnlocked(view, entry, boardId, password) {
+    const saved = await ipc.setPassword(boardId, password);
+    if (prompts.get(view) === entry && currentBoard(view) === boardId) {
+      entry.message = { boardId, key: saved ? SAVED : NOT_SAVED };
+    }
+    notify();
   }
 
   function answerPrompt(view, entry, boardId, decision) {
     if (!decision) return;
     if (decision.type === 'fill') {
-      view.webContents.mainFrame.send('miro:fill', decision.password);
+      entry.fromCard = null;
+      view.webContents.mainFrame.send('miro:fill', decision.password, boardId);
       return;
     }
     if (decision.type === 'rejected') entry.message = { boardId, key: REJECTED };
@@ -371,7 +521,10 @@ function createApp({
     // A title alone never adds a board: the page of a removed one may still be closing.
     if (parsed && title !== null && !Object.hasOwn(state.boards, parsed.boardId)) return;
     const switched = parsed?.boardId !== activeBoardId;
-    if ((parsed?.boardId ?? null) !== activeBoardId) setCard(null);
+    if ((parsed?.boardId ?? null) !== activeBoardId) {
+      setCard(null);
+      declined = null;
+    }
     activeBoardId = parsed?.boardId ?? null;
     if (parsed) {
       const { boardId } = parsed;
@@ -387,6 +540,7 @@ function createApp({
       }
       if (shareLink) keepLink(boardId, shareLink);
       store.save(file, state);
+      offerUnlock(false);
     }
     notify();
   }
@@ -394,7 +548,10 @@ function createApp({
   // `boardId` (null: no board) is now the shown one.
   function arrive(boardId) {
     const switched = boardId !== activeBoardId;
-    if (switched) setCard(null);
+    if (switched) {
+      setCard(null);
+      declined = null;
+    }
     activeBoardId = boardId;
     if (boardId && Object.hasOwn(state.boards, boardId)) {
       state.lastBoardId = boardId;
@@ -402,6 +559,7 @@ function createApp({
       if (switched || asked) revealBoard(state, boardId);
       if (asked) pasted = null;
       store.save(file, state);
+      offerUnlock(false);
     }
     notify();
   }
@@ -427,7 +585,7 @@ function createApp({
     if (!Object.hasOwn(state.boards, boardId)) return;
     const turn = ++request;
     pasted = null;
-    closeCard();
+    if (!unlocking(pool.shown, boardId)) closeCard(); // the shown board's unlock card stays, as typed
     if (pool.get(boardId)) return void showKey(boardId);
     const { link } = state.boards[boardId];
     const shared = link ? await vault.open(link) : null;
@@ -617,6 +775,8 @@ function createApp({
     confirm: ask,
     dropBoard,
     answerOffer,
+    unlock: unlockBoard,
+    showMiroPrompt,
     isView: (contents) => byContents.has(contents),
     onPrompt: promptReported,
   });
@@ -687,7 +847,7 @@ function start() {
   })));
 }
 
-module.exports = { createApp, launch };
+module.exports = { createApp, launch, UNLOCK_TIMEOUT_MS };
 
 // Electron's own loader is `require.main`, so the app directory says whether we are the app.
 // The e2e tests run from their own directory and only take `createApp`.

@@ -2,7 +2,8 @@
 // card. Loaded by a <script> before app.js. Titles come from the web: textContent only.
 // A password is in the page only while typed, or after Reveal, and goes with the card.
 //
-// `card.show(pushed, view)` draws what main pushes: null, or `{type, boardId}`; `view` is
+// `card.show(pushed, view)` draws what main pushes: null, or `{type, boardId}` (`unlock` also has a
+// `status`); `view` is
 // `{t, board, toast}`. A card is built once for its type and board and then only updated, so that a
 // state push never touches what is typed in it. Each type has a builder in `types`, which fills the
 // shell and returns `update(pushed, view)`.
@@ -106,7 +107,74 @@ function createCard(host, { keeper, remember, fallback }) {
     };
   }
 
-  const types = { edit };
+  // A board that asks for a password that is not saved: what is typed goes to main, which hands it to
+  // that board's page alone. Main says how the check goes; Miro's own prompt is a click away.
+  function unlock(shell, boardId) {
+    const session = current;
+    const live = () => current === session;
+    let view = null;
+    let status = null;
+    let wrong = false; // until the next key: Miro refused what was typed
+
+    const input = make('input', { id: 'unlock-password', type: 'password', autocomplete: 'off', spellcheck: false });
+    const label = make('label', { htmlFor: 'unlock-password' });
+    const save = make('input', { id: 'unlock-save', type: 'checkbox', checked: true });
+    const saveLabel = make('label', { htmlFor: 'unlock-save' });
+    const submit = button('unlock-submit', 'button primary', 'submit');
+    const message = make('p', { id: 'unlock-status' });
+    message.setAttribute('role', 'status');
+    const miro = button('unlock-miro', 'link');
+    const form = make('form', {}, [
+      label, input, message, make('div', { className: 'card-check' }, [save, saveLabel]), submit,
+    ]);
+    shell.body.append(form, miro);
+    shell.close.remove(); // the link is the way out
+
+    const ready = () => { submit.disabled = input.value === '' || status === 'checking'; };
+    function mark() {
+      if (wrong) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+      message.textContent = wrong ? view.t('unlock.wrong') : '';
+    }
+
+    input.addEventListener('input', () => {
+      wrong = false;
+      mark();
+      ready();
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!live() || input.value === '' || status === 'checking') return;
+      keeper.unlock(boardId, input.value, save.checked);
+    });
+    miro.addEventListener('click', () => keeper.showMiroPrompt(boardId));
+
+    return (pushed, next) => {
+      view = next;
+      const { t, board } = view;
+      const before = status;
+      status = pushed.status;
+      shell.title.textContent = t('unlock.title', { title: boardTitle(t, board) });
+      shell.text.textContent = t('unlock.hint');
+      label.textContent = t('password.label');
+      saveLabel.textContent = t('unlock.save');
+      submit.textContent = t(status === 'checking' ? 'unlock.checking' : 'unlock.submit');
+      miro.textContent = t('unlock.miro');
+      input.readOnly = status === 'checking';
+      submit.setAttribute('aria-busy', String(status === 'checking'));
+      ready();
+      if (status !== 'wrong') wrong = false;
+      else if (before !== 'wrong') {
+        wrong = true;
+        // To try again, the next key replaces what was typed.
+        input.focus();
+        input.select();
+      }
+      mark();
+    };
+  }
+
+  const types = { edit, unlock };
 
   // The frame every card has: a lock, a way out, a title, a line of text, then the type's own part.
   function build(pushed, key) {
@@ -119,10 +187,11 @@ function createCard(host, { keeper, remember, fallback }) {
       make('div', { className: 'card-top' }, [lock, closeButton]), title, text, body,
     ]);
     element.setAttribute('aria-labelledby', 'card-title');
+    element.dataset.type = pushed.type;
     closeButton.addEventListener('click', close);
 
     current = { key, boardId: pushed.boardId, element, opener: remember() };
-    const update = types[pushed.type]({ title, text, body }, pushed.boardId);
+    const update = types[pushed.type]({ title, text, body, close: closeButton }, pushed.boardId);
     let undo = null; // the deletion's toast, where the sidebar cannot show it
 
     current.update = (next, view) => {

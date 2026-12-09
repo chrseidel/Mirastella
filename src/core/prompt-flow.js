@@ -34,6 +34,20 @@ function createPromptFlow() {
     return null;
   }
 
+  // A password from the app's own card, for the prompt that is up: it is filled, counts as typed,
+  // and the next prompt is its rejection.
+  function submitted(boardId, password) {
+    let attempt = attempts.get(boardId);
+    if (!attempt) {
+      attempt = { saved: null, filled: false, rejected: false, typed: null };
+      attempts.set(boardId, attempt);
+    }
+    attempt.filled = true;
+    attempt.rejected = false;
+    attempt.typed = password;
+    return { type: 'fill', password };
+  }
+
   // The board opened: the attempt is over, so a later visit fills again.
   function boardReady(boardId) {
     const attempt = attempts.get(boardId);
@@ -51,7 +65,7 @@ function createPromptFlow() {
     return null;
   }
 
-  return { promptShown, typed, boardReady, navigated };
+  return { promptShown, typed, submitted, boardReady, navigated };
 }
 
 module.exports = { createPromptFlow };

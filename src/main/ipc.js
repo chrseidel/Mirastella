@@ -196,7 +196,7 @@ function promptListener({ isView, onPrompt }) {
 
 function registerIpc({
   openBoard, openLink, addBoard, back, forward, overlay, openCard, closeCard, setSidebar, setLanguage, setTheme,
-  getLanguage, answerOffer, isView, onPrompt, ...context
+  getLanguage, answerOffer, unlock, showMiroPrompt, isView, onPrompt, ...context
 }) {
   const { win, getState, home } = context;
   const { toast, offerUndo, dispose: forgetUndo, ...organise } = libraryActions(context);
@@ -204,7 +204,7 @@ function registerIpc({
   const secrets = secretActions({ ...context, offerUndo });
   const handlers = {
     getState: uiState, openBoard, openLink, addBoard, home, back, forward, overlay, setSidebar, setLanguage, setTheme,
-    answerOffer, openCard, closeCard,
+    answerOffer, openCard, closeCard, unlock, showMiroPrompt,
     ...organise,
     revealPassword: secrets.revealPassword,
     copyPassword: secrets.copyPassword,

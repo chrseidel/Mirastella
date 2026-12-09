@@ -86,13 +86,23 @@ function watch() {
   }, true);
 
   // React keeps its own copy of the value: the native setter and an input event make it see the change.
-  ipcRenderer.on('miro:fill', (_event, password) => {
+  // `boardId` is the board the password is for: on any other the page gets nothing, and a page that
+  // has moved on before the submit gets its field emptied again.
+  const setValue = (input, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  ipcRenderer.on('miro:fill', (_event, password, boardId) => {
     try {
       const input = document.querySelector(INPUT_SELECTOR);
-      if (!input || typeof password !== 'string') return;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, password);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const here = () => typeof boardId === 'string' && boardOf(window.location.pathname) === boardId;
+      if (!input || typeof password !== 'string' || !here()) return;
+      setValue(input, password);
       setTimeout(() => {
+        if (!here()) {
+          if (input.isConnected) setValue(input, '');
+          return;
+        }
         filling = true;
         try {
           find(SUBMIT_SELECTOR)?.click();

@@ -34,9 +34,17 @@ exports.tests = (temp) => {
     await waitFor(() => has(contents, READY), 'the opened board');
   }
 
-  // Typed as a person would: the page sees trusted input events.
-  async function typeAndSubmit(contents, text) {
+  // Without a saved password the unlock card covers Miro's prompt: this sets it aside first.
+  async function toMiro() {
+    await waitFor(() => ui('document.querySelector("#card")?.dataset.type === "unlock"'), 'the unlock card');
+    await ui('document.querySelector("#unlock-miro").click(); null');
+    await waitFor(async () => keeper.view.getVisible() && !(await ui('Boolean(document.querySelector("#card"))')), 'Miro\'s prompt');
+  }
+
+  // Typed as a person would: the page sees trusted input events. `card`: the unlock card is set aside first.
+  async function typeAndSubmit(contents, text, { card = false } = {}) {
     await waitFor(() => has(contents, SUBMIT), 'the prompt');
+    if (card) await toMiro();
     await inPage(contents, `{ const input = document.querySelector('${INPUT}'); input.focus(); input.select(); } null`);
     await contents.insertText(text);
     // A hidden page gets no key or mouse events, so the click is the page's own.
@@ -54,7 +62,7 @@ exports.tests = (temp) => {
   async function unlockByHand(id) {
     await keeper.openLink(link(id));
     const contents = shown();
-    await typeAndSubmit(contents, RIGHT);
+    await typeAndSubmit(contents, RIGHT, { card: true });
     await opened(contents);
     await waitFor(offered, 'the save offer');
     return contents;
@@ -120,7 +128,7 @@ exports.tests = (temp) => {
     ['a typed password is offered once the board opens; Save stores it sealed', async () => {
       await keeper.openLink(link('lockedC='));
       const contents = shown();
-      await typeAndSubmit(contents, 'a guess');
+      await typeAndSubmit(contents, 'a guess', { card: true });
       await waitFor(() => has(contents, STATUS), 'the wrong-password message');
       assert.equal(await offered(), false);
       await typeAndSubmit(contents, RIGHT);
@@ -199,7 +207,7 @@ exports.tests = (temp) => {
     ['the offer holds the password as submitted, not as edited while checking', async () => {
       await keeper.openLink(link('lockedslow='));
       const contents = shown();
-      await typeAndSubmit(contents, RIGHT);
+      await typeAndSubmit(contents, RIGHT, { card: true });
       await waitFor(() => has(contents, testid('rtb-password-access-input__spinner')), 'the check');
       await contents.insertText(' and more');
       await opened(contents);
@@ -212,7 +220,7 @@ exports.tests = (temp) => {
     ['Enter while the check runs is no new submit', async () => {
       await keeper.openLink(link('lockedslowenter='));
       const contents = shown();
-      await typeAndSubmit(contents, RIGHT);
+      await typeAndSubmit(contents, RIGHT, { card: true });
       await waitFor(() => has(contents, testid('rtb-password-access-input__spinner')), 'the check');
       await contents.insertText(' and more');
       await inPage(contents, `document.querySelector('${INPUT}')

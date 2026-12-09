@@ -11,7 +11,8 @@
          stays; once open, the prompt is gone and the board's controls and title are there.
          Variants, by a word in the board id, for what Miro might also do:
          `status` shows a status with the prompt before any submit; `remount` re-creates the input
-         while checking; `early` shows the board title while checking; `slow` checks for longer. -->
+         while checking; `early` shows the board title while checking; `slow` checks for longer;
+         `late` shows the prompt later; `hang` never finishes a check; `noprompt` opens without asking. -->
     <div data-testid="board-ui-skeleton">Loading…</div>
     <script>
       const PASSWORD = 'open sesame';
@@ -66,6 +67,7 @@
         button.replaceWith(element('div', 'rtb-password-access-input__spinner'));
         if (has('remount')) setTimeout(remountInput, 50);
         if (has('early')) document.body.append(element('h1', 'board-title', 'Locked Board'));
+        if (has('hang')) return;
         setTimeout(() => (value === PASSWORD ? open() : refuse()), has('slow') ? 600 : 150);
       }
 
@@ -77,12 +79,13 @@
 
       function open() {
         byTestid('board-title')?.remove();
-        document.querySelector('#prompt').remove();
+        document.querySelector('#prompt')?.remove();
         byTestid('board-ui-skeleton').remove();
         document.body.append(element('div', 'canvas-controls-wrapper'), element('h1', 'board-title', 'Locked Board'));
       }
 
-      setTimeout(showPrompt, 300);
+      if (has('noprompt')) setTimeout(open, 300);
+      else setTimeout(showPrompt, has('late') ? 1500 : 300);
     </script>
   </body>
 </html>

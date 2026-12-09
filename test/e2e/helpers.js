@@ -30,7 +30,10 @@ let partitions = 0;
 // page's `did-finish-load`, so an `openLink` called too early would look finished before it is.
 // `answer` is what the confirmation gets; without `officialSettings` nothing is offered for import.
 // The locale is fixed, so that the tests do not depend on the machine's language.
-async function startApp(userDataDir, { officialSettings, answer = false, encryption = true, locale = 'en-US' } = {}) {
+// `unlockTimeout` is how long the unlock card waits on Miro before it gives way to Miro's own prompt.
+async function startApp(userDataDir, {
+  officialSettings, answer = false, encryption = true, locale = 'en-US', unlockTimeout,
+} = {}) {
   const safeStorage = fakeSafeStorage();
   safeStorage.available = encryption;
   // A stand-in for the native confirmation, which would show on screen.
@@ -42,6 +45,7 @@ async function startApp(userDataDir, { officialSettings, answer = false, encrypt
     safeStorage,
     officialSettings,
     locale,
+    unlockTimeout,
     confirm: async (question) => {
       native.asked.push(question);
       return native.answer;

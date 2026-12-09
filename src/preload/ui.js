@@ -33,4 +33,6 @@ contextBridge.exposeInMainWorld('keeper', {
   revealPassword: call('revealPassword'),
   setPassword: call('setPassword'),
   answerOffer: call('answerOffer'),
+  unlock: call('unlock'),
+  showMiroPrompt: call('showMiroPrompt'),
 });

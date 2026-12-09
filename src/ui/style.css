@@ -1033,6 +1033,61 @@ main {
   color: var(--text-muted);
 }
 
+/* The unlock card: a refused password gets a red frame and a line below; nothing moves. */
+.card input[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+
+.card #unlock-status:empty {
+  display: none;
+}
+
+.card #unlock-status {
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.card .card-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.card .card-check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.card .card-check label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.card .link {
+  align-self: center;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.card .link:hover {
+  color: var(--text);
+}
+
 .card-undo {
   display: flex;
   align-items: center;

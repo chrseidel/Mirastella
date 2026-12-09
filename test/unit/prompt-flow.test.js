@@ -100,3 +100,46 @@ test('a password typed for one board is never offered for another', () => {
   assert.equal(f.boardReady('b'), null);
   assert.deepEqual(f.boardReady('a'), { type: 'offerSave', boardId: 'a', password: 'pw' });
 });
+
+test('a password submitted from the card is filled, and a following prompt is its rejection', () => {
+  const f = createPromptFlow();
+  assert.equal(f.promptShown('a', null), null);
+  assert.deepEqual(f.submitted('a', 'guess'), { type: 'fill', password: 'guess' });
+  assert.deepEqual(f.promptShown('a', null), { type: 'rejected' });
+  assert.equal(f.promptShown('a', null), null);
+  // Each new submit is checked again.
+  assert.deepEqual(f.submitted('a', 'again'), { type: 'fill', password: 'again' });
+  assert.deepEqual(f.promptShown('a', null), { type: 'rejected' });
+});
+
+test('a password submitted from the card is offered once the board opens, unless it is the saved one', () => {
+  const f = createPromptFlow();
+  f.promptShown('a', null);
+  f.submitted('a', 'pw');
+  assert.deepEqual(f.boardReady('a'), { type: 'offerSave', boardId: 'a', password: 'pw' });
+
+  const g = createPromptFlow();
+  g.promptShown('a', 'pw');
+  g.promptShown('a', 'pw'); // the saved one was rejected
+  g.submitted('a', 'pw');
+  assert.equal(g.boardReady('a'), null);
+  g.promptShown('a', 'pw');
+  g.promptShown('a', 'pw');
+  g.submitted('a', 'new');
+  assert.deepEqual(g.boardReady('a'), { type: 'offerSave', boardId: 'a', password: 'new' });
+});
+
+test('a board switch drops a password submitted from the card', () => {
+  const f = createPromptFlow();
+  f.promptShown('a', null);
+  f.submitted('a', 'pw');
+  f.navigated('b');
+  assert.equal(f.boardReady('a'), null);
+  assert.equal(f.promptShown('a', null), null); // a new prompt, not a rejection
+});
+
+test('a password submitted before any prompt still counts as filled', () => {
+  const f = createPromptFlow();
+  assert.deepEqual(f.submitted('a', 'pw'), { type: 'fill', password: 'pw' });
+  assert.deepEqual(f.promptShown('a', null), { type: 'rejected' });
+});

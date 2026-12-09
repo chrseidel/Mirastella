@@ -2,8 +2,8 @@
 // hidden window on a temporary directory. Writes PNGs to dist/shots/: light and dark, German and
 // English, sidebar open and collapsed, at 1440x900 and at the minimum width, with five boards in
 // memory as in figure 1 (Roadmap 2027 unlocked); then the password card, search results, organising as in figure 3
-// (a row's menu, a drag in progress, a new folder in its row, the undo toast), a locked board and a
-// board that is loading.
+// (a row's menu, a drag in progress, a new folder in its row, the undo toast), the unlock card of a
+// locked board as in figure 2 (empty, typed in, refused), and a board that is loading.
 // The traffic lights are native and never in a capture: grey stand-ins mark where they are.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -391,13 +391,28 @@ async function main() {
     await ui('window.keeper.undo()');
   }
 
-  // A protected board that is not unlocked, as in figure 2 (the unlock card comes later).
+  // A protected board that is not unlocked, as in figure 2: the unlock card in Miro's place.
   await ui("window.keeper.setTheme('dark')");
   await keeper.openBoard(ids.get('Stakeholder-Map'));
   await settled('Stakeholder-Map');
-  await pause(600);
-  fs.writeFileSync(path.join(OUT, 'de-dark-protected-1440.png'), await compose(painter, keeper));
-  written.push('de-dark-protected-1440.png');
+  await waitFor(() => ui('document.querySelector("#card")?.dataset.type === "unlock"'), 'the unlock card');
+  await shoot('de-dark-unlock-1440.png');
+  await ui(`{ const input = document.querySelector('#unlock-password'); input.value = 'sesame';
+    input.dispatchEvent(new Event('input')); input.focus(); } null`);
+  await shoot('de-dark-unlock-typed-1440.png');
+  const prompt = keeper.view.webContents;
+  await waitFor(() => prompt.executeJavaScript('Boolean(document.querySelector("[data-testid=rtb-password-access-input__set-btn]"))'),
+    'Miro\'s prompt behind the card');
+  await ui('document.querySelector("#unlock-submit").click(); null');
+  await waitFor(() => ui('Boolean(document.querySelector("#unlock-status")?.textContent)'), 'the refusal');
+  await shoot('de-dark-unlock-wrong-1440.png');
+  for (const [language, theme] of [['de', 'light'], ['en', 'light'], ['en', 'dark']]) {
+    await ui(`Promise.all([window.keeper.setLanguage('${language}'), window.keeper.setTheme('${theme}')])`);
+    await waitFor(async () => await ui(`document.documentElement.lang === '${language}'`), 'the setting');
+    await shoot(`${language}-${theme}-unlock-wrong-1440.png`);
+  }
+  await ui("window.keeper.setLanguage('de')");
+  await waitFor(async () => await ui(`document.documentElement.lang === 'de'`), 'the setting');
   // A board that is loading: the oldest board falls out of Recent.
   for (const theme of ['dark', 'light']) {
     await ui(`window.keeper.setTheme('${theme}')`);
