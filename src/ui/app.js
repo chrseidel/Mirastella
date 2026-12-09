@@ -25,7 +25,10 @@ const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 
 let state = null;
 let language = null; // of the texts on the page
-let t = createT('en'); // replaced by the first state
+// Windows shows Ctrl where the Mac shows ⌘, and has its window controls where the Mac has its traffic lights.
+const platform = /Windows/.test(navigator.userAgent) ? 'win32' : 'darwin';
+document.documentElement.classList.toggle('win', platform === 'win32');
+let t = createT('en', platform); // replaced by the first state
 let statusKey = null; // the top bar's message, kept as a key to follow the language
 let activeBoardId = null;
 // What is typed in the tree, or null: `{mode: 'rename', id}`, `{mode: 'folder', parentId}` (a new
@@ -419,7 +422,7 @@ function showStatus(key) {
 function applyLanguage(next) {
   if (next === language) return;
   language = next;
-  t = createT(language);
+  t = createT(language, platform);
   document.documentElement.lang = language;
   for (const element of document.querySelectorAll('[data-i18n]')) element.textContent = t(element.dataset.i18n);
   // `data-i18n-<name>` holds the key of an attribute's text.

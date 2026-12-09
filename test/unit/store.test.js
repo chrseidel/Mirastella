@@ -38,7 +38,7 @@ test('round trip, owner-only', (t) => {
   recordBoard(state, { id: 'b1', title: 'Plan', link: 'sealed', folderId: child });
   save(file, state);
   assert.deepEqual(load(file), state);
-  assert.equal(statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600); // Windows has no such modes
   assert.deepEqual(readdirSync(dir), ['library.json']);
 });
 
@@ -46,7 +46,7 @@ test('a leftover temp file does not widen the permissions', (t) => {
   const { file } = tempFile(t);
   writeFileSync(`${file}.tmp`, 'old', { mode: 0o644 });
   save(file, createLibrary());
-  assert.equal(statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600); // Windows has no such modes
 });
 
 test('damaged file is kept aside', (t) => {

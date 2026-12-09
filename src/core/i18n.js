@@ -147,6 +147,9 @@ const STRINGS = {
     'menu.home': 'Miro Home',
     'menu.window': 'Window',
     'menu.minimize': 'Minimize',
+    'menu.minimizeWindow': 'Minimize',
+    'menu.file': 'File',
+    'menu.close': 'Close Window',
     'menu.zoom': 'Zoom',
     'menu.front': 'Bring All to Front',
     // Each language is named in its own words.
@@ -298,6 +301,9 @@ const STRINGS = {
     'menu.home': 'Miro-Startseite',
     'menu.window': 'Fenster',
     'menu.minimize': 'Im Dock ablegen',
+    'menu.minimizeWindow': 'Minimieren',
+    'menu.file': 'Datei',
+    'menu.close': 'Fenster schließen',
     'menu.zoom': 'Zoomen',
     'menu.front': 'Alle nach vorne bringen',
     'language.de': 'Deutsch',
@@ -305,14 +311,21 @@ const STRINGS = {
   },
 };
 
+// Mac key symbols as the strings have them; on Windows they read Ctrl+Shift+, Ctrl+Alt+, Ctrl+.
+function keyNames(text) {
+  return text.replace('⇧⌘', 'Ctrl+Shift+').replace('⌥⌘', 'Ctrl+Alt+').replace('⌘', 'Ctrl+').replace('⌃', 'Ctrl+');
+}
+
 // `t(key, params)` fills the `{name}` placeholders. An unknown key is a mistake, so it throws.
-function createT(lang) {
+// `platform` is `process.platform`: anything but 'win32' shows the Mac key symbols.
+function createT(lang, platform = 'darwin') {
   if (!Object.hasOwn(STRINGS, lang)) throw new Error(`unknown language: ${lang}`);
   const strings = STRINGS[lang];
   return (key, params = {}) => {
     if (!Object.hasOwn(strings, key)) throw new Error(`unknown string: ${key}`);
     // One pass with a function: a value is never read for placeholders or `$` patterns.
-    return strings[key].replace(/\{(\w+)\}/g, (hole, name) => (Object.hasOwn(params, name) ? params[name] : hole));
+    const text = strings[key].replace(/\{(\w+)\}/g, (hole, name) => (Object.hasOwn(params, name) ? params[name] : hole));
+    return platform === 'win32' ? keyNames(text) : text;
   };
 }
 

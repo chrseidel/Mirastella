@@ -7,9 +7,18 @@ Whether Miro's terms of service allow an app like this has **not been checked**.
 
 ## Install
 
-Download the `.dmg` of the latest release from the repository's Releases page: `arm64` for Macs
-with Apple silicon (M1 and later), `x64` for Intel Macs. Open it and drag Mirastella onto
-Applications.
+Download a file from the latest release on the repository's Releases page.
+
+**Mac:** the `.dmg`, `arm64` for Macs with Apple silicon (M1 and later), `x64` for Intel Macs.
+Open it and drag Mirastella onto Applications.
+
+**Windows:** `Mirastella-<version>-x64-Setup.exe` (64-bit; it runs on Windows on ARM too). Run it;
+Mirastella installs for your user and appears in the Start menu. Because the installer is not
+signed, Windows SmartScreen says "Windows protected your PC": choose "More info", then "Run
+anyway". Data lives in `%APPDATA%\boardkeeper`; passwords are encrypted with your Windows login.
+Shortcuts use Ctrl where the Mac uses ⌘.
+
+**Mac, first start:**
 
 The app is not signed or notarized, so macOS blocks the first start. Open it once with a
 right-click on Mirastella, then Open. If macOS still refuses (macOS 15 and later), open System
@@ -22,14 +31,17 @@ Settings, Privacy & Security, scroll down and choose "Open Anyway" beside Mirast
 
 ## Release
 
-Pushing a tag builds both disk images and publishes them as a release:
+Pushing a tag builds both Mac disk images and the Windows installer and publishes them as a release:
 
     git tag v0.2.0 && git push origin v0.2.0
 
 `.github/workflows/release.yml` runs the unit tests, packages the app for `arm64` and `x64` on
-macOS runners and attaches the two `.dmg` files. "Run workflow" on the Actions tab builds them
-without publishing. Locally, `ARCH=x64 npm run package` picks the architecture (default `arm64`)
-and `scripts/make-dmg.sh <arch> <file.dmg>` makes the disk image.
+macOS runners and for Windows `x64` on a Windows runner, and attaches the two `.dmg` files and
+the installer. "Run workflow" on the Actions tab builds them without publishing. Locally,
+`PLATFORM` (`darwin` or `win32`) and `ARCH` (`arm64` or `x64`) choose what `npm run package`
+builds, `scripts/make-dmg.sh <arch> <file.dmg>` makes a disk image, and on Windows
+`npm run installer` makes `dist/Mirastella-Setup.exe`. The Windows version has been built only by
+that workflow; the e2e tests run on macOS only.
 
 ## What it does
 

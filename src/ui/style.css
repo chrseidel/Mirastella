@@ -3,6 +3,8 @@
    and the sidebar is --nav-width wide, or --nav-collapsed as a rail below the top bar. */
 :root {
   --lights: 84px; /* kept clear for the traffic lights */
+  /* Windows draws its window controls over the right end of the top row; elsewhere env() is unset: 0. */
+  --controls: calc(100vw - env(titlebar-area-width, 100vw));
   font: 13px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -782,10 +784,15 @@ header {
   gap: 8px;
   min-width: 0;
   box-sizing: border-box;
-  padding: 0 20px 0 14px;
+  padding: 0 calc(20px + var(--controls)) 0 14px;
   white-space: nowrap;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
+}
+
+/* Windows has no traffic lights, but its window controls at the right. */
+:root.win {
+  --lights: 12px;
 }
 
 body.collapsed header {

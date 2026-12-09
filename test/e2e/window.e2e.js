@@ -130,5 +130,13 @@ exports.tests = (temp) => {
       assert.equal(await page(query('clipboard-read')), 'denied');
       await close(keeper);
     }],
+
+    ['the menu names the app Mirastella, not its internal name', async () => {
+      keeper = await startApp(path.join(temp, 'window-menu'));
+      assert.ok(menuItem('Quit Mirastella'));
+      const labels = Menu.getApplicationMenu().items.flatMap((item) => [item.label, ...(item.submenu?.items ?? []).map((sub) => sub.label)]);
+      assert.ok(labels.every((label) => !/boardkeeper/i.test(label)), labels.join(' | '));
+      await close(keeper);
+    }],
   ];
 };

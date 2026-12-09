@@ -19,6 +19,7 @@ const { miroSession, createMiroView } = require('./miro-view');
 const { createViewPool } = require('./view-pool');
 const { registerIpc } = require('./ipc');
 const { setApplicationMenu } = require('./menu');
+const { isSquirrelEvent } = require('./squirrel');
 
 const HOME = 'https://miro.com/app/';
 const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
@@ -28,6 +29,10 @@ const RAIL_WIDTH = 52; // --nav-collapsed: the collapsed sidebar, below the top 
 const LIGHT_SIZE = 14; // the height of a traffic light button
 // The style sheet keeps the top row clear to the right of these (--lights).
 const TRAFFIC_LIGHTS = { x: 20, y: (HEADER_HEIGHT - LIGHT_SIZE) / 2 };
+// The window controls on Windows follow the top bar's colours (--surface and --text in src/ui/tokens.css).
+const overlayColors = () => (nativeTheme.shouldUseDarkColors
+  ? { color: '#1C1C1B', symbolColor: '#EDEDE9' }
+  : { color: '#FFFFFF', symbolColor: '#1E1E1B' });
 // What the top bar says about a password prompt: keys, so that the UI can follow a language switch.
 const REJECTED = 'status.rejected';
 const SAVED = 'status.saved';
@@ -69,7 +74,7 @@ function createApp({
   const state = store.load(file, locale);
   const vault = createVault(safeStorage);
   const language = () => state.language ?? defaultLanguage(locale);
-  const t = (key, params) => createT(language())(key, params);
+  const t = (key, params) => createT(language(), process.platform)(key, params);
   let activeBoardId = null; // the board of the shown view
   let overlaid = false; // the UI has asked for the Miro view to be out of its way
   // What the UI draws in the board area in the Miro view's place: `{type: 'edit', boardId}`,
@@ -95,7 +100,10 @@ function createApp({
     show,
     title: 'Mirastella',
     titleBarStyle: 'hidden',
-    trafficLightPosition: TRAFFIC_LIGHTS,
+    // The Mac puts its traffic lights over the top bar's left end; Windows its window controls over the right end.
+    ...(process.platform === 'win32'
+      ? { titleBarOverlay: { ...overlayColors(), height: HEADER_HEIGHT } }
+      : { trafficLightPosition: TRAFFIC_LIGHTS }),
     webPreferences: {
       preload: path.join(__dirname, '../preload/ui.js'),
       sandbox: true,
@@ -105,6 +113,11 @@ function createApp({
     },
   });
   // A dropped link must not replace the local UI: the new page would get window.keeper.
+  if (process.platform === 'win32') {
+    const recolour = () => { if (!win.isDestroyed()) win.setTitleBarOverlay(overlayColors()); };
+    nativeTheme.on('updated', recolour);
+    win.on('closed', () => nativeTheme.off('updated', recolour));
+  }
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
@@ -855,6 +868,8 @@ function launch(electronApp, create, showError = dialog.showErrorBox, locale = a
 }
 
 function start() {
+  // The installer runs the app only to have it quit.
+  if (isSquirrelEvent(process.argv)) return app.quit();
   // Two instances would overwrite each other's library.
   if (!app.requestSingleInstanceLock()) return app.quit();
   app.on('window-all-closed', () => app.quit());

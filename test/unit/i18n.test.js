@@ -78,3 +78,15 @@ test('the German texts use German quotes and ellipses, and the import detail fit
   assert.equal(createT('en')('import.detail', { folder: 'F' }),
     'The import goes into a folder named “F”. The Miro app is not changed.');
 });
+
+test('on Windows the Mac key symbols read as Ctrl, Shift and Alt', () => {
+  const t = createT('en', 'win32');
+  assert.equal(t('nav.back.title'), 'Back (Ctrl+Alt+←)');
+  assert.equal(t('nav.sidebar.title'), 'Toggle Sidebar (Ctrl+Shift+B)');
+  assert.equal(t('search.shortcut'), 'Ctrl+K');
+  assert.equal(t('shortcut.recent', { number: 2 }), 'Ctrl+2');
+  assert.equal(createT('en')('search.shortcut'), '⌘K');
+  for (const lang of Object.keys(STRINGS)) {
+    for (const key of Object.keys(STRINGS[lang])) assert.doesNotMatch(createT(lang, 'win32')(key), /[⌘⌃⌥⇧]/, `${lang} ${key}`);
+  }
+});

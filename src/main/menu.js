@@ -1,6 +1,9 @@
 // The application menu. Electron would label the standard items in English only, so every item is
 // listed here with its own label; the roles keep their behaviour and keys.
-const { app, Menu } = require('electron');
+const { Menu } = require('electron');
+
+const MAC = process.platform === 'darwin';
+const APP_NAME = 'Mirastella'; // not `app.name`, which is the internal name in package.json
 
 const SEPARATOR = { type: 'separator' };
 
@@ -9,7 +12,7 @@ const SEPARATOR = { type: 'separator' };
 // openClipboard, home }.
 // Every shortcut holds ⌘ or ⌃: a plain or ⌥-typed character always reaches the Miro page.
 function setApplicationMenu(t, choices, actions) {
-  const role = (name, key) => ({ role: name, label: t(key, { name: app.name }) });
+  const role = (name, key) => ({ role: name, label: t(key, { name: APP_NAME }) });
   const languageItem = (lang, key) => ({
     label: t(key), type: 'radio', checked: choices.language === lang, click: () => actions.setLanguage(lang),
   });
@@ -17,17 +20,22 @@ function setApplicationMenu(t, choices, actions) {
     label: t(key), type: 'radio', checked: choices.theme === theme, click: () => actions.setTheme(theme),
   });
 
+  const appMenu = MAC ? {
+    role: 'appMenu',
+    label: APP_NAME,
+    submenu: [
+      role('about', 'menu.about'), SEPARATOR,
+      role('services', 'menu.services'), SEPARATOR,
+      role('hide', 'menu.hide'), role('hideOthers', 'menu.hideOthers'), role('unhide', 'menu.unhide'), SEPARATOR,
+      role('quit', 'menu.quit'),
+    ],
+  } : {
+    label: t('menu.file'),
+    submenu: [role('quit', 'menu.quit')],
+  };
+
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    {
-      role: 'appMenu',
-      label: app.name,
-      submenu: [
-        role('about', 'menu.about'), SEPARATOR,
-        role('services', 'menu.services'), SEPARATOR,
-        role('hide', 'menu.hide'), role('hideOthers', 'menu.hideOthers'), role('unhide', 'menu.unhide'), SEPARATOR,
-        role('quit', 'menu.quit'),
-      ],
-    },
+    appMenu,
     {
       role: 'editMenu',
       label: t('menu.edit'),
@@ -35,19 +43,22 @@ function setApplicationMenu(t, choices, actions) {
         role('undo', 'menu.undo'), role('redo', 'menu.redo'), SEPARATOR,
         role('cut', 'menu.cut'), role('copy', 'button.copy'), role('paste', 'menu.paste'),
         role('pasteAndMatchStyle', 'menu.pasteAndMatchStyle'), role('delete', 'button.delete'),
-        role('selectAll', 'menu.selectAll'), SEPARATOR,
-        {
-          label: t('menu.substitutions'),
-          submenu: [
-            role('showSubstitutions', 'menu.showSubstitutions'), SEPARATOR,
-            role('toggleSmartQuotes', 'menu.smartQuotes'), role('toggleSmartDashes', 'menu.smartDashes'),
-            role('toggleTextReplacement', 'menu.textReplacement'),
-          ],
-        },
-        {
-          label: t('menu.speech'),
-          submenu: [role('startSpeaking', 'menu.startSpeaking'), role('stopSpeaking', 'menu.stopSpeaking')],
-        },
+        role('selectAll', 'menu.selectAll'),
+        ...(MAC ? [
+          SEPARATOR,
+          {
+            label: t('menu.substitutions'),
+            submenu: [
+              role('showSubstitutions', 'menu.showSubstitutions'), SEPARATOR,
+              role('toggleSmartQuotes', 'menu.smartQuotes'), role('toggleSmartDashes', 'menu.smartDashes'),
+              role('toggleTextReplacement', 'menu.textReplacement'),
+            ],
+          },
+          {
+            label: t('menu.speech'),
+            submenu: [role('startSpeaking', 'menu.startSpeaking'), role('stopSpeaking', 'menu.stopSpeaking')],
+          },
+        ] : []),
       ],
     },
     {
@@ -86,10 +97,9 @@ function setApplicationMenu(t, choices, actions) {
     {
       role: 'windowMenu',
       label: t('menu.window'),
-      submenu: [
-        role('minimize', 'menu.minimize'), role('zoom', 'menu.zoom'), SEPARATOR,
-        role('front', 'menu.front'),
-      ],
+      submenu: MAC
+        ? [role('minimize', 'menu.minimize'), role('zoom', 'menu.zoom'), SEPARATOR, role('front', 'menu.front')]
+        : [role('minimize', 'menu.minimizeWindow'), role('close', 'menu.close')],
     },
   ]));
 }

@@ -9,11 +9,13 @@
     "e2e": "electron test/e2e/run.js",
     "shots": "electron test/e2e/shots.js",
     "start": "electron .",
-    "package": "electron-packager . Mirastella --icon=build/Mirastella.icns --platform=darwin --arch=${ARCH:-arm64} --out=dist --overwrite --ignore='^/(?!(src|package\\.json)($|/))' --ignore='\\.log$'"
+    "package": "node scripts/package.js",
+    "installer": "node scripts/make-installer.js"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",
     "electron": "45.6.1",
+    "electron-winstaller": "5.4.4",
     "geist": "1.9.2"
   }
 }
