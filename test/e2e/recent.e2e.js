@@ -228,10 +228,18 @@ exports.tests = (temp) => {
         page.focus();
         await waitFor(() => inPage(page, 'document.visibilityState === "visible" && document.hasFocus()'), 'a page in front');
         // Through the debugger: `sendInputEvent` needs the OS focus, which a hidden window may not get.
-        for (const modifiers of [0, 1]) { // 1 is Alt
-          const sent = { key: '[', code: 'BracketLeft', windowsVirtualKeyCode: 219, modifiers };
-          await page.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', text: '[', ...sent });
+        const press = async (sent, text) => {
+          await page.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', text, ...sent });
           await page.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...sent });
+        };
+        // A page just brought to the front may drop its first keys: Shift until one arrives.
+        await waitFor(async () => {
+          await press({ key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+          return (await inPage(page, 'keys')).length > 0;
+        }, 'a page that takes keys');
+        await inPage(page, 'keys.length = 0');
+        for (const modifiers of [0, 1]) { // 1 is Alt
+          await press({ key: '[', code: 'BracketLeft', windowsVirtualKeyCode: 219, modifiers }, '[');
         }
         await waitFor(async () => (await inPage(page, 'keys')).length === 2, 'the keys in the page')
           .catch(async (error) => { throw new Error(`${error.message}: ${JSON.stringify(await inPage(page, 'keys'))}`); });
