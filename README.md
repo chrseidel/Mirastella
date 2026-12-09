@@ -1,15 +1,35 @@
 # Mirastella
 
 A small macOS app around miro.com that keeps boards in your own folder tree and remembers
-their share links and passwords. It is built for one user on one Mac, for personal use. It is
-not distributed, signed with a developer certificate or notarized.
+their share links and passwords. It is not signed with a developer certificate or notarized.
 
 Whether Miro's terms of service allow an app like this has **not been checked**.
 
-## Start
+## Install
+
+Download the `.dmg` of the latest release from the repository's Releases page: `arm64` for Macs
+with Apple silicon (M1 and later), `x64` for Intel Macs. Open it and drag Mirastella onto
+Applications.
+
+The app is not signed or notarized, so macOS blocks the first start. Open it once with a
+right-click on Mirastella, then Open. If macOS still refuses (macOS 15 and later), open System
+Settings, Privacy & Security, scroll down and choose "Open Anyway" beside Mirastella.
+
+## Start from source
 
     npm install
     npm start
+
+## Release
+
+Pushing a tag builds both disk images and publishes them as a release:
+
+    git tag v0.2.0 && git push origin v0.2.0
+
+`.github/workflows/release.yml` runs the unit tests, packages the app for `arm64` and `x64` on
+macOS runners and attaches the two `.dmg` files. "Run workflow" on the Actions tab builds them
+without publishing. Locally, `ARCH=x64 npm run package` picks the architecture (default `arm64`)
+and `scripts/make-dmg.sh <arch> <file.dmg>` makes the disk image.
 
 ## What it does
 
