@@ -28,7 +28,7 @@ function isLibrary(state) {
 const compare = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 // Gives every folder and board without a place one behind its siblings: folders by name, then
-// boards by title. For a file from before the redesign that is the order the sidebar showed.
+// boards by title.
 function placeUnordered(state, locale) {
   const t = createT(state.language ?? defaultLanguage(locale)); // an untitled board's name is translated
   for (const parentId of [null, ...Object.keys(state.folders)]) {
@@ -45,10 +45,6 @@ function placeUnordered(state, locale) {
   }
 }
 
-// Only a file from before the redesign has no theme.
-const isOld = (parsed) => !Object.hasOwn(parsed, 'theme');
-const OLD_SIDEBAR = 280; // the old app saved this width without any choice
-
 // Fills in what can be restored without losing anything.
 function repair(parsed, locale) {
   const state = { ...createLibrary(), ...parsed };
@@ -57,7 +53,7 @@ function repair(parsed, locale) {
   const defaults = createLibrary();
   state.sidebarWidth = defaults.sidebarWidth;
   state.sidebarCollapsed = defaults.sidebarCollapsed;
-  setSidebar(state, { width: isOld(parsed) && width === OLD_SIDEBAR ? null : width, collapsed });
+  setSidebar(state, { width, collapsed });
   const { language } = state;
   state.language = defaults.language;
   setLanguage(state, language);
@@ -87,12 +83,6 @@ function writeAtomic(file, data) {
   fs.renameSync(temp, file);
 }
 
-// The library as it was before the redesign: copied once, never replaced.
-function keepOld(file, bytes) {
-  const copy = `${file}.before-redesign`;
-  if (!fs.existsSync(copy)) writeAtomic(copy, bytes);
-}
-
 // A damaged file is renamed, not overwritten, so that it can still be recovered by hand.
 // `locale` is the system's, for a library that names no language.
 function load(file, locale = '') {
@@ -113,8 +103,6 @@ function load(file, locale = '') {
     fs.renameSync(file, `${file}.damaged-${Date.now()}`);
     return createLibrary();
   }
-  // The next save replaces an old file, so a copy that cannot be written is an error.
-  if (isOld(parsed)) keepOld(file, bytes);
   return repair(parsed, locale);
 }
 

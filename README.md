@@ -56,7 +56,7 @@ Whether Miro's terms of service allow an app like this has **not been checked**.
   | ⇧⌘H | Miro home |
 
   Every shortcut needs ⌘ or ⌃, apart from those in the sidebar, so typing in a Miro board is never
-  taken. The concept's ⌥1–⌥5 are ⌃1–⌃5 here, because ⌥5 and ⌥6 type brackets on a German keyboard.
+  taken. Recent uses ⌃1–⌃5, not ⌥1–⌥5, because ⌥5 and ⌥6 type brackets on a German keyboard.
 - **Loaded boards:** up to 5 pages (boards, and Miro home) stay loaded, so switching back is
   immediate. The least recently shown one is closed first.
 - **Passwords:** a board counts as protected once Miro has asked for its password or one is
@@ -86,10 +86,6 @@ Everything is in `~/Library/Application Support/boardkeeper/`:
 - `Partitions/boardkeeper/`: the Miro sign-in (cookies and site data). Chromium's cache and
   history in there can hold the share links of opened boards **in plain text**, as the URLs of
   the pages it loaded; only `library.json` encrypts them.
-- `library.json.before-redesign`: the library as the old, pre-redesign app left it, copied once
-  on the first start of the redesigned app, before the library is updated in place. It is never
-  replaced or read again. To go back to the old app, quit Mirastella and copy it over
-  `library.json`. Its links and passwords are encrypted like the library's.
 - `library.json.damaged-<time>`: a library that could not be read is kept under this name and
   a new one is started. If the file cannot be read at all (its permissions, say), the app says
   so and quits, and leaves the file as it is.
@@ -164,5 +160,5 @@ address. A hostile script running on miro.com could imitate one and read the pas
     npm run e2e     # inside Electron, without a network or the real Keychain
     npm run shots   # pictures of the app with invented data, in dist/shots/
 
-All three use a temporary folder, never your data. `docs/acceptance.md` lists the concept's
+All three use a temporary folder, never your data. `docs/acceptance.md` lists the design's
 acceptance criteria and the test or picture that shows each.

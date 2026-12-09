@@ -74,7 +74,7 @@ function setApplicationMenu(t, choices, actions) {
         { label: t('nav.back'), accelerator: 'Alt+CmdOrCtrl+Left', click: actions.back },
         { label: t('nav.forward'), accelerator: 'Alt+CmdOrCtrl+Right', click: actions.forward },
         SEPARATOR,
-        // ⌃, not ⌥ as in the concept: ⌥5 and ⌥6 type brackets on a German keyboard.
+        // ⌃, not ⌥: ⌥5 and ⌥6 type brackets on a German keyboard.
         ...[1, 2, 3, 4, 5].map((number) => ({
           label: t('menu.recent', { number }), accelerator: `Ctrl+${number}`, click: () => actions.openRecent(number),
         })),

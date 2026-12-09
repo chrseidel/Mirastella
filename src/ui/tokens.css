@@ -1,4 +1,4 @@
-/* The concept's design tokens. The dark theme overrides the values only.
+/* The design tokens. The dark theme overrides the values only.
    `data-theme` on <html> is the choice ('system', 'light' or 'dark'); main also sets
    nativeTheme.themeSource, so that `prefers-color-scheme` agrees with it. */
 

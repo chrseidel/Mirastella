@@ -73,7 +73,7 @@ exports.tests = (temp) => {
 
     ['known boards are left alone and not counted', async () => {
       const mine = { id: 'shared=', title: 'Mine', folderId: 'inbox', favorite: true, link: null, secret: null };
-      const seeded = seed('known', {
+      seed('known', {
         version: 1,
         folders: { inbox: { id: 'inbox', name: 'Inbox', parentId: null } },
         boards: { 'shared=': mine },
@@ -86,8 +86,6 @@ exports.tests = (temp) => {
         const { folders } = keeper.getState();
         assert.deepEqual(children(keeper.getState(), null).map(({ id }) => folders[id].name), ['Imported', 'Inbox']);
       });
-      // The seeded file was one from before the redesign: its copy is still there, as it was.
-      assert.equal(fs.readFileSync(`${library('known')}.before-redesign`, 'utf8'), seeded);
     }],
 
     ['a board that appears while the question is open is left alone', async () => {

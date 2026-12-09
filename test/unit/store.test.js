@@ -203,8 +203,8 @@ test('a saved language is kept; an unknown one follows the system without counti
   for (const language of ['fr', 7, {}, []]) assert.equal(loadContent(t, withKeys({ language })).language, null);
 });
 
-// A file as the app wrote it before the redesign: no order, no `protected`, no theme.
-function oldLibrary() {
+// A file with no order, no `protected` and no theme: loading fills them in.
+function bareLibrary() {
   const folder = (id, name, parentId) => ({ id, name, parentId });
   const board = (id, title, folderId, rest) => ({ id, title, folderId, favorite: false, link: null, secret: null, ...rest });
   return {
@@ -230,24 +230,21 @@ function oldLibrary() {
 }
 const ids = (state, parentId) => children(state, parentId).map((child) => child.id);
 
-test('migration keeps everything in today\'s alphabetical order and keeps a copy', (t) => {
+test('a file without order, protection or theme keeps everything and is sorted alphabetically', (t) => {
   const { dir, file } = tempFile(t);
-  const old = oldLibrary();
-  const bytes = `${JSON.stringify(old, null, 1)}\n`;
+  const bare = bareLibrary();
+  const bytes = `${JSON.stringify(bare, null, 1)}\n`;
   writeFileSync(file, bytes, { mode: 0o644 });
   const state = load(file);
 
-  const copy = `${file}.before-redesign`;
-  assert.equal(readFileSync(copy, 'utf8'), bytes);
-  assert.equal(statSync(copy).mode & 0o777, 0o600);
-  assert.equal(readFileSync(file, 'utf8'), bytes);
-  assert.deepEqual(readdirSync(dir).sort(), ['library.json', 'library.json.before-redesign']);
+  assert.equal(readFileSync(file, 'utf8'), bytes, 'loading does not write');
+  assert.deepEqual(readdirSync(dir), ['library.json']);
 
-  // Nothing of the old file is changed or dropped; only the new fields are added.
+  // Nothing of the file is changed or dropped; only the missing fields are added.
   const without = (map, ...keys) => Object.fromEntries(Object.entries(map).map(([id, item]) => (
     [id, Object.fromEntries(Object.entries(item).filter(([key]) => !keys.includes(key)))])));
   assert.deepEqual({ ...state, folders: without(state.folders, 'order'), boards: without(state.boards, 'order', 'protected') },
-    { ...old, theme: 'system' });
+    { ...bare, theme: 'system' });
   assert.deepEqual(Object.values(state.boards).filter((board) => board.protected).map((board) => board.id), ['b=', 'd=']);
 
   assert.deepEqual(ids(state, null), ['a', 'w', 'z', 'inbox']);
@@ -257,53 +254,33 @@ test('migration keeps everything in today\'s alphabetical order and keeps a copy
 
   save(file, state);
   assert.deepEqual(load(file), state);
-  writeFileSync(file, JSON.stringify(oldLibrary())); // an old file again: the first copy stays
-  load(file);
-  assert.equal(readFileSync(copy, 'utf8'), bytes);
 });
 
 test('untitled boards are sorted by the name they are shown with', (t) => {
   const board = (id, title) => ({ id, title, folderId: 'inbox' });
-  const old = {
-    ...oldLibrary(), boards: { u: board('u', 'Untitled board'), c: board('c', 'Czech'), m: board('m', 'Maps') },
+  const bare = {
+    ...bareLibrary(), boards: { u: board('u', 'Untitled board'), c: board('c', 'Czech'), m: board('m', 'Maps') },
     folders: { inbox: { id: 'inbox', name: 'Inbox', parentId: null } },
   };
   for (const [language, locale, order] of [
     ['de', 'en-US', ['u', 'c', 'm']], [null, 'de-DE', ['u', 'c', 'm']], [null, 'en-US', ['c', 'm', 'u']],
   ]) {
     const { file } = tempFile(t);
-    writeFileSync(file, JSON.stringify({ ...old, language }));
+    writeFileSync(file, JSON.stringify({ ...bare, language }));
     assert.deepEqual(ids(load(file, locale), 'inbox'), order, `${language} ${locale}`);
   }
 });
 
-test('if the copy cannot be written, loading fails and the old file stays as it was', (t) => {
-  const { dir, file } = tempFile(t);
-  const bytes = JSON.stringify(oldLibrary());
-  writeFileSync(file, bytes);
-  mkdirSync(`${file}.before-redesign.tmp`);
-  assert.throws(() => load(file));
-  assert.equal(readFileSync(file, 'utf8'), bytes);
-  assert.ok(readdirSync(dir).every((name) => !name.includes('damaged')));
-});
-
-test('a library of today gets no copy, and items without a place go to the end', (t) => {
+test('items without a place go to the end of their folder', (t) => {
   const state = createLibrary();
   const folder = addFolder(state, 'Zulu');
   recordBoard(state, { id: 'p', title: 'Placed', folderId: folder });
-  state.boards.late = { id: 'late', title: 'Added by an older version', folderId: folder, secret: 'sealed' };
-  state.folders.new = { id: 'new', name: 'Also older', parentId: folder };
+  state.boards.late = { id: 'late', title: 'Without a place', folderId: folder, secret: 'sealed' };
+  state.folders.new = { id: 'new', name: 'Folder without a place', parentId: folder };
   state.theme = 'dark';
   const loaded = loadContent(t, JSON.stringify(state));
   assert.deepEqual(ids(loaded, folder), ['p', 'new', 'late']);
   assert.equal(loaded.boards.late.protected, true);
   assert.equal(loaded.theme, 'dark');
   assert.equal(loadContent(t, withKeys({ theme: 'pink' })).theme, 'system');
-});
-
-test('the width the old app saved unasked becomes the default; 280 chosen since stays', (t) => {
-  const { file } = tempFile(t);
-  writeFileSync(file, JSON.stringify({ ...oldLibrary(), sidebarWidth: 280 }));
-  assert.equal(load(file).sidebarWidth, null);
-  assert.equal(loadContent(t, withKeys({ sidebarWidth: 280 })).sidebarWidth, 280);
 });
