@@ -301,12 +301,15 @@ exports.tests = (temp) => {
       await shows(rows, ['Workshops', '  Retro', '  Canvas', '  Voting', '  Kunden', 'Archive', 'Inbox', '  Note'], 'as before');
     }],
 
-    ['Set password opens the password dialog for that board', async () => {
+    ['Set password opens the password card for that board, shown or not', async () => {
       await openMenuOf('Retro');
       await chooseItem('Set password');
-      await waitFor(() => ui('document.querySelector("#password-dialog").open'), 'the dialog');
-      assert.equal(await ui('document.querySelector("#password-title").textContent'), 'Password for “Retro”');
-      await ui('document.querySelector("#close-password").click(); null');
+      await waitFor(() => ui('document.querySelector("#card-title")?.textContent === "Password for “Retro”"'), 'the card');
+      await waitFor(() => ui('document.activeElement.id === "password"'), 'the field focused');
+      assert.equal(keeper.view.getVisible(), false);
+      press('Escape');
+      await waitFor(() => keeper.view.getVisible(), 'the view back');
+      await waitFor(async () => await focused() === 'row:Retro', 'the focus back on the row');
     }],
 
     ['a drag dims its row, draws a line with a circle, keeps its preview in the sidebar and saves the order', async () => {

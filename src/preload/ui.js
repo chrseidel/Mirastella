@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('keeper', {
   back: call('back'),
   forward: call('forward'),
   overlay: call('overlay'),
+  openCard: call('openCard'),
+  closeCard: call('closeCard'),
   setSidebar: call('setSidebar'),
   setLanguage: call('setLanguage'),
   setTheme: call('setTheme'),

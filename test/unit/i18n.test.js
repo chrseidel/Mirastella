@@ -45,8 +45,8 @@ test('the Inbox and an untitled board are shown translated, other names as store
 });
 
 test('every key the sources name exists', () => {
-  const used = ['ui/app.js', 'ui/tree.js', 'ui/menu.js', 'ui/dnd.js', 'ui/toast.js', 'main/main.js', 'main/ipc.js', 'main/menu.js', 'core/urls.js', 'core/i18n.js']
-    .flatMap((file) => [...source(file).matchAll(/(?:\bt\(|showStatus\(|showPasswordStatus\()'([\w.]+)'/g)])
+  const used = ['ui/app.js', 'ui/tree.js', 'ui/menu.js', 'ui/dnd.js', 'ui/toast.js', 'ui/card.js', 'main/main.js', 'main/ipc.js', 'main/menu.js', 'core/urls.js', 'core/i18n.js']
+    .flatMap((file) => [...source(file).matchAll(/(?:\bt\(|showStatus\(|say\()'([\w.]+)'/g)])
     .concat([...source('ui/index.html').matchAll(/data-i18n(?:-\w+)?="([^"]*)"/g)])
     .map((match) => match[1]);
   assert.ok(used.length > 40, 'the scan finds them');
@@ -69,7 +69,10 @@ test('the German texts use German quotes and ellipses, and the import detail fit
   assert.equal(de('toast.deletedMany', { count: 3 }), '3 Elemente gelöscht');
   assert.equal(createT('en')('toast.deletedMany', { count: 3 }), '3 items deleted');
   assert.equal(de('context.newFolderInside'), 'Neuer Ordner darin');
-  for (const key of ['confirm.removeBoard', 'confirm.deleteFolder', 'context.remove']) assert.ok(!Object.hasOwn(STRINGS.en, key), key);
+  assert.equal(de('toast.passwordDeleted', { name: 'Retro' }), 'Passwort gelöscht: „Retro“');
+  assert.equal(createT('en')('toast.passwordDeleted', { name: 'Retro' }), 'Password deleted: “Retro”');
+  for (const key of ['confirm.removeBoard', 'confirm.deleteFolder', 'context.remove',
+    'confirm.deletePassword', 'confirm.deletePassword.detail']) assert.ok(!Object.hasOwn(STRINGS.en, key), key);
   assert.equal(de('import.detail', { folder: 'F' }),
     'Der Import landet in einem Ordner namens „F“. Die Miro-App wird nicht verändert.');
   assert.equal(createT('en')('import.detail', { folder: 'F' }),

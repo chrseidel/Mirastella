@@ -9,13 +9,7 @@ const search = document.querySelector('#search');
 const copyInvite = document.querySelector('#copy-invite');
 const editPassword = document.querySelector('#edit-password');
 const status = document.querySelector('#status');
-const dialog = document.querySelector('#password-dialog');
-const passwordInput = document.querySelector('#password');
-const passwordStatus = document.querySelector('#password-status');
-const revealButton = document.querySelector('#reveal-password');
-const copyButton = document.querySelector('#copy-password');
-const deleteButton = document.querySelector('#delete-password');
-const saveButton = document.querySelector('#save-password');
+const boardArea = document.querySelector('main');
 const saveOffer = document.querySelector('#save-offer');
 const recentList = document.querySelector('#recent');
 const rail = document.querySelector('#rail');
@@ -32,8 +26,7 @@ const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 let state = null;
 let language = null; // of the texts on the page
 let t = createT('en'); // replaced by the first state
-let statusKey = null; // the top bar's message and the dialog's, kept as keys to follow the language
-let passwordStatusKey = null;
+let statusKey = null; // the top bar's message, kept as a key to follow the language
 let activeBoardId = null;
 // What is typed in the tree, or null: `{mode: 'rename', id}`, `{mode: 'folder', parentId}` (a new
 // folder) or `{mode: 'board', folderId}` (a board by link).
@@ -41,9 +34,6 @@ let edit = null;
 let focusWanted = null; // the key of the row that takes the focus once it is drawn
 let scrolledTo = null; // the active board already scrolled into view
 let drag = null; // { offset, width, start } while the sidebar's edge is held
-// The open password dialog, or null. It names the board, so that nothing goes to the one shown later;
-// each opening makes a new object, so that a late answer can tell that its dialog is gone.
-let editing = null;
 let offerBoardId = null; // the board whose typed password main offers to save; the password stays there
 // What main says about the boards in memory: { recent: ids, current first; loading: id|null; unlocked: ids }.
 let memory = { recent: [], loading: null, unlocked: [] };
@@ -425,11 +415,6 @@ function showStatus(key) {
   status.title = status.textContent;
 }
 
-function showPasswordStatus(key) {
-  passwordStatusKey = key;
-  passwordStatus.textContent = key ? t(key) : '';
-}
-
 // Puts every text of the page into `next`. The tree and the breadcrumb are redrawn by the caller.
 function applyLanguage(next) {
   if (next === language) return;
@@ -449,7 +434,6 @@ function applyLanguage(next) {
     if (element.dataset.narrow === element.textContent) element.removeAttribute('data-narrow');
   }
   showStatus(statusKey);
-  showPasswordStatus(passwordStatusKey);
 }
 
 // Null leaves the width to the style sheet.
@@ -473,7 +457,7 @@ function endDrag() {
   // A mere click, or a drag back to where it began, keeps the default.
   if (width === start) setSidebarWidth(state.sidebarWidth);
   else window.keeper.setSidebar({ width });
-  window.keeper.overlay(Boolean(editing));
+  window.keeper.overlay(false); // a card still keeps the view hidden
 }
 
 resizer.addEventListener('pointerdown', (event) => {
@@ -530,91 +514,20 @@ darkScheme.addEventListener('change', () => {
   if (state) updateFooter();
 });
 
-// The top bar's buttons and the dialog act on the shown board.
+// The top bar's buttons act on the shown board.
 function updateActions() {
   const known = Object.hasOwn(state.boards, activeBoardId);
   copyInvite.disabled = !known;
   editPassword.disabled = !known;
-  if (!editing) return;
-  // Another board shown, or this one gone: the dialog goes, so that nothing reaches the wrong board.
-  if (editing.shownWith !== activeBoardId || !Object.hasOwn(state.boards, editing.boardId)) closeDialog();
-  else updateDialog();
 }
 
-function updateDialog() {
-  const board = state.boards[editing.boardId];
-  const { hasPassword } = board;
-  document.querySelector('#password-title').textContent = t('password.title', { title: boardTitle(t, board) });
-  passwordInput.placeholder = hasPassword ? t('password.saved') : t('password.none');
-  for (const button of [revealButton, copyButton, deleteButton]) button.disabled = !hasPassword;
-  saveButton.disabled = passwordInput.value === '';
-}
-
-// For the shown board, or from a row's menu for any board. It stays only while the same board is shown.
-function openDialog(boardId) {
-  if (!Object.hasOwn(state.boards, boardId)) return;
-  editing = { boardId, shownWith: activeBoardId };
+// For the shown board, or from a row's menu for any board. Main hides the Miro view and says so.
+function openCard(boardId) {
   showStatus(null);
-  updateDialog();
-  window.keeper.overlay(true); // the Miro view would cover the dialog
-  dialog.showModal();
+  card.focus(); // already open: back to its field
+  window.keeper.openCard(boardId);
 }
-
-// Runs at once on our own closing, and again on the `close` event, which also reports Escape.
-function dialogClosed() {
-  if (!editing || dialog.open) return;
-  editing = null;
-  passwordInput.value = '';
-  passwordInput.type = 'password';
-  showPasswordStatus(null);
-  window.keeper.overlay(false);
-}
-
-function closeDialog() {
-  dialog.close();
-  dialogClosed();
-}
-
-dialog.addEventListener('close', dialogClosed);
-editPassword.addEventListener('click', () => openDialog(activeBoardId));
-document.querySelector('#close-password').addEventListener('click', closeDialog);
-passwordInput.addEventListener('input', updateDialog);
-
-revealButton.addEventListener('click', async () => {
-  const session = editing;
-  const password = await window.keeper.revealPassword(session.boardId);
-  if (editing !== session) return;
-  if (password === null) {
-    showPasswordStatus('status.notShown');
-    return;
-  }
-  passwordInput.type = 'text';
-  passwordInput.value = password;
-  updateDialog();
-});
-
-copyButton.addEventListener('click', async () => {
-  const session = editing;
-  const copied = await window.keeper.copyPassword(session.boardId);
-  if (editing !== session) return;
-  showPasswordStatus(copied ? 'status.passwordCopied' : 'status.passwordNotCopied');
-});
-
-deleteButton.addEventListener('click', async () => {
-  const session = editing;
-  const deleted = await window.keeper.setPassword(session.boardId, null);
-  if (editing === session && deleted) closeDialog(); // Cancel leaves the dialog open
-});
-
-dialog.querySelector('form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const session = editing;
-  if (!session || passwordInput.value === '') return;
-  const saved = await window.keeper.setPassword(session.boardId, passwordInput.value);
-  if (editing !== session) return;
-  if (saved) closeDialog();
-  else showPasswordStatus('status.notSaved');
-});
+editPassword.addEventListener('click', () => openCard(activeBoardId));
 
 copyInvite.addEventListener('click', async () => {
   const boardId = activeBoardId;
@@ -635,7 +548,7 @@ document.querySelector('#save-offer-save').addEventListener('click', () => answe
 document.querySelector('#save-offer-dismiss').addEventListener('click', () => answerOffer(false));
 
 // `prompt` is the shown board's password prompt: `{offer, message}`.
-// `frame` is what surrounds the boards: `{canBack, canForward, fullScreen}`.
+// `frame` is what surrounds the boards: `{canBack, canForward, fullScreen, card}` among others.
 window.keeper.onState((newState, boardId, prompt, frame) => {
   memory = { recent: frame.recent ?? [], loading: frame.loading ?? null, unlocked: frame.unlocked ?? [] };
   if (boardId !== activeBoardId) showStatus(null);
@@ -658,6 +571,13 @@ window.keeper.onState((newState, boardId, prompt, frame) => {
   toast.show(state.sidebarCollapsed ? null : state.toast);
   if (state.sidebarCollapsed) menu.close(false); // the rail has no menus
   render();
+  // Last, so that a card that has just opened keeps the focus.
+  card.show(frame.card ?? null, {
+    t,
+    board: frame.card ? state.boards[frame.card.boardId] : null,
+    // The sidebar shows the toast; collapsed, it has no room for one.
+    toast: state.sidebarCollapsed ? state.toast : null,
+  });
   if (searchWanted && !state.sidebarCollapsed) focusSearch();
 });
 
@@ -698,6 +618,7 @@ search.addEventListener('input', () => {
 search.addEventListener('keydown', (event) => {
   if (event.isComposing) return;
   if (event.key === 'Escape') {
+    if (search.value) event.preventDefault(); // taken: an open card stays
     search.value = '';
     scrolledTo = null;
     render();
@@ -845,7 +766,7 @@ function rowEntries(item, row) {
     return [rename, inside, moveTo, 'separator', remove];
   }
   // A board's name is Miro's: a new one would be overwritten by the next title, so there is no Rename.
-  return [moveTo, { label: t('context.setPassword'), action: () => openDialog(item.id) }, 'separator', remove];
+  return [moveTo, { label: t('context.setPassword'), action: () => openCard(item.id) }, 'separator', remove];
 }
 
 // `at` is the ⋯ button, a `{x, y}` point, or null for the row's own ⋯ (from the keyboard).
@@ -905,6 +826,25 @@ new MutationObserver(() => {
 const toast = createToast(sidebar.querySelector('footer'), {
   undoLabel: () => t('toast.undo'),
   onUndo: () => window.keeper.undo(),
+});
+
+const card = createCard(boardArea, {
+  keeper: window.keeper,
+  // Where the focus goes when a card that had it closes: back to what had it before. A row is found
+  // again by its key, as the tree is redrawn meanwhile.
+  remember: () => {
+    const opener = document.activeElement;
+    if (!opener.classList.contains('row')) return () => opener;
+    const key = rowKey(opener);
+    return () => treeItems().find((row) => rowKey(row) === key);
+  },
+  fallback: () => (editPassword.disabled ? search : editPassword),
+});
+
+// Esc closes the card, unless a field, a menu or a drag has taken it.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+  card.close();
 });
 
 // Dragging rows: the order a drop gives is saved at once.

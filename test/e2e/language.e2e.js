@@ -109,7 +109,7 @@ exports.tests = (temp) => {
       assert.ok(allItems().some((item) => item.role === 'quit' && item.label.endsWith(' beenden')));
     }],
 
-    ['menus, dialogs, questions and the invite are German', async () => {
+    ['menus, the password card, toasts and the invite are German', async () => {
       const menu = () => ui(`[...document.querySelectorAll('#menu:not([hidden]) [role=menuitem]')]
         .map((item) => item.textContent)`);
       await ui('document.querySelector("#tree .board .more").click()');
@@ -124,9 +124,9 @@ exports.tests = (temp) => {
       await ui('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))');
 
       await click('#edit-password');
-      await shows('#password-title', 'Passwort für „Sprint Retro“');
+      await shows('#card-title', 'Passwort für „Sprint Retro“');
       assert.equal(await attribute('#password', 'placeholder'), 'Kein Passwort');
-      assert.equal(await attribute('#password', 'aria-label'), 'Passwort');
+      assert.equal(await ui('document.querySelector("#password").labels[0].textContent'), 'Passwort');
       await click('#close-password');
 
       await ui('window.keeper.setPassword("a=", "geheim")');
@@ -134,11 +134,8 @@ exports.tests = (temp) => {
       assert.deepEqual(written, [`${BOARD}\nPasswort: geheim`]);
 
       await ui('window.keeper.setPassword("a=", null)');
-      assert.deepEqual(keeper.native.asked.at(-1), {
-        message: 'Gespeichertes Passwort für „Sprint Retro“ löschen?',
-        detail: 'Es kann nicht wiederhergestellt werden. Das Board selbst bleibt unverändert.',
-        action: 'Löschen',
-      });
+      await shows('#toast .toast-text', 'Passwort gelöscht: „Sprint Retro“');
+      await ui('window.keeper.undo()');
 
       await ui('window.keeper.remove("board", "a=")');
       await shows('#toast .toast-text', '„Sprint Retro“ gelöscht');
@@ -153,8 +150,9 @@ exports.tests = (temp) => {
       await waitFor(async () => await header(keeper) === 'Eingang / Sprint Retro', 'the board again');
     }],
 
-    ['an open dialog and its message follow a switch from the View menu', async () => {
+    ['an open password card and its message follow a switch from the View menu', async () => {
       await click('#edit-password');
+      await waitFor(() => ui('Boolean(document.querySelector("#password"))'), 'the card');
       keeper.safeStorage.available = false;
       await ui(`{
         const input = document.querySelector('#password');
@@ -162,14 +160,14 @@ exports.tests = (temp) => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
         document.querySelector('#save-password').click();
       } null`);
-      await shows('#password-status', 'Verschlüsselung nicht verfügbar, Passwort nicht gespeichert');
+      await shows('#password-status', 'Verschlüsselung nicht verfügbar, das alte Passwort bleibt');
       keeper.safeStorage.available = true;
       const language = () => menuItem('Sprache') ?? menuItem('Language');
       assert.deepEqual(language().submenu.items.map((item) => [item.label, item.checked]),
         [['Deutsch', true], ['English', false]]);
       menuItem('English').click();
-      await shows('#password-status', 'Encryption unavailable, password not saved');
-      await shows('#password-title', 'Password for “Sprint Retro”');
+      await shows('#password-status', 'Encryption unavailable, the old password is kept');
+      await shows('#card-title', 'Password for “Sprint Retro”');
       assert.deepEqual(language().submenu.items.map((item) => item.checked), [false, true]);
       await click('#close-password');
       await ui('window.keeper.setLanguage("fr")');

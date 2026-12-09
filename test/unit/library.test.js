@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   createLibrary, recordBoard, addFolder, renameFolder, deleteFolder, move, children,
-  countBoards, removeBoard, restore, revealBoard, searchBoards, setSidebar, setLanguage,
+  countBoards, removeBoard, removePassword, restore, revealBoard, searchBoards, setSidebar, setLanguage,
 } = require('../../src/core/library.js');
 
 const moveFolder = (s, id, parentId) => move(s, {kind: 'folder', id}, parentId, null);
@@ -293,4 +293,36 @@ test('undoing the removal of a board that was opened again keeps one, with its p
   restore(s, again);
   assert.deepEqual([s.boards.x.title, s.boards.x.link, s.boards.x.secret, s.boards.x.folderId, s.boards.x.protected],
     ['New title', 'newer-link', 'newer-secret', b, true]);
+});
+test('deleting a password takes the secret alone, and undo puts it back', () => {
+  const {s} = filled();
+  const before = structuredClone(s);
+  const undo = removePassword(s, 'x');
+  assert.equal(s.boards.x.secret, null);
+  assert.equal(s.boards.x.protected, before.boards.x.protected);
+  assert.equal(undo.kind, 'password');
+  assert.equal(undo.title, before.boards.x.title);
+  restore(s, undo);
+  assert.deepEqual(s, before);
+  s.boards.x.secret = null;
+  assert.equal(removePassword(s, 'x'), null);
+  assert.equal(removePassword(s, 'gone'), null);
+});
+test('undoing a deleted password keeps one set meanwhile, and ignores a board that is gone', () => {
+  const {s} = filled();
+  const undo = removePassword(s, 'x');
+  s.boards.x.secret = 'newer';
+  restore(s, undo);
+  assert.equal(s.boards.x.secret, 'newer');
+  s.boards.x.secret = null;
+  removeBoard(s, 'x');
+  restore(s, undo);
+  assert.equal(s.boards.x, undefined);
+});
+test('a password and then its board, undone newest first, come back whole', () => {
+  const {s} = filled();
+  const before = structuredClone(s);
+  const undos = [removePassword(s, 'x'), removeBoard(s, 'x')];
+  for (const undo of undos.reverse()) restore(s, undo);
+  assert.deepEqual(s, before);
 });

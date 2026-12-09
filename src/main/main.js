@@ -69,6 +69,9 @@ function createApp({
   const t = (key, params) => createT(language())(key, params);
   let activeBoardId = null; // the board of the shown view
   let overlaid = false; // the UI has asked for the Miro view to be out of its way
+  // What the UI draws in the board area in the Miro view's place: `{type: 'edit', boardId}` or null.
+  // It names its board, and never holds a password.
+  let card = null;
   let request = 0; // counts requests to show something, so that a slow one cannot override a later one
   let pasted = null; // the link last asked for, in case a redirect drops its share_link_id
   let sealing = Promise.resolve();
@@ -151,9 +154,32 @@ function createApp({
     releases.delete(view);
   }
 
+  const viewVisible = () => !overlaid && card === null;
+
+  function setCard(next) {
+    card = next;
+    pool.shown?.setVisible(viewVisible());
+  }
+
+  // For any board, shown or not. It stays until closed, until another page is asked for or shown,
+  // or until its board goes.
+  function openCard(boardId) {
+    if (typeof boardId !== 'string' || !Object.hasOwn(state.boards, boardId)) return;
+    if (card?.type !== 'edit' || card.boardId !== boardId) setCard({ type: 'edit', boardId });
+    win.webContents.focus(); // the page may have had the keys
+    notify();
+  }
+
+  // With `boardId`, only that board's card: a late close does not take another one away.
+  function closeCard(boardId) {
+    if (card === null || (boardId !== undefined && card.boardId !== boardId)) return;
+    setCard(null);
+    notify();
+  }
+
   // Hidden views are out of the window as well as invisible, so they cannot take input.
   function showView(view, previous) {
-    view.setVisible(!overlaid);
+    view.setVisible(viewVisible());
     win.contentView.addChildView(view);
     if (previous) {
       previous.setVisible(false);
@@ -198,6 +224,7 @@ function createApp({
 
   function notify() {
     if (win.isDestroyed()) return;
+    if (card && !Object.hasOwn(state.boards, card.boardId)) setCard(null);
     const frame = {
       canBack: history.canBack(),
       canForward: history.canForward(),
@@ -205,6 +232,7 @@ function createApp({
       recent: recent(),
       loading: loading(),
       unlocked: [...unlocked],
+      card,
     };
     win.webContents.send('state', ipc.uiState(), activeBoardId, promptUi(), frame);
   }
@@ -343,6 +371,7 @@ function createApp({
     // A title alone never adds a board: the page of a removed one may still be closing.
     if (parsed && title !== null && !Object.hasOwn(state.boards, parsed.boardId)) return;
     const switched = parsed?.boardId !== activeBoardId;
+    if ((parsed?.boardId ?? null) !== activeBoardId) setCard(null);
     activeBoardId = parsed?.boardId ?? null;
     if (parsed) {
       const { boardId } = parsed;
@@ -365,6 +394,7 @@ function createApp({
   // `boardId` (null: no board) is now the shown one.
   function arrive(boardId) {
     const switched = boardId !== activeBoardId;
+    if (switched) setCard(null);
     activeBoardId = boardId;
     if (boardId && Object.hasOwn(state.boards, boardId)) {
       state.lastBoardId = boardId;
@@ -397,6 +427,7 @@ function createApp({
     if (!Object.hasOwn(state.boards, boardId)) return;
     const turn = ++request;
     pasted = null;
+    closeCard();
     if (pool.get(boardId)) return void showKey(boardId);
     const { link } = state.boards[boardId];
     const shared = link ? await vault.open(link) : null;
@@ -415,6 +446,7 @@ function createApp({
     if (!parsed) return false;
     const link = new URL(first).href;
     request += 1;
+    closeCard();
     pasted = parsed; // showing a loaded board reveals it as asked for
     const { view, created } = showKey(parsed.boardId);
     if (!created && !URL.parse(link).search) return true;
@@ -442,6 +474,7 @@ function createApp({
   async function home() {
     request += 1;
     pasted = null;
+    closeCard();
     const { view, created } = showKey(HOME_KEY);
     if (created) await load(view, HOME);
   }
@@ -574,8 +607,10 @@ function createApp({
     t,
     overlay: (on) => {
       overlaid = Boolean(on);
-      pool.shown?.setVisible(!overlaid);
+      pool.shown?.setVisible(viewVisible());
     },
+    openCard,
+    closeCard,
     commit,
     notify,
     vault,

@@ -58,6 +58,17 @@ function libraryActions({ getState, commit, notify, dropBoard, t }) {
     return moved;
   }
 
+  // Puts a deletion on the toast; the caller commits.
+  function offerUndo(value) {
+    const undos = [...(undoing?.undos ?? []), value];
+    forget();
+    const timer = setTimeout(() => {
+      undoing = null;
+      notify();
+    }, TOAST_MS);
+    undoing = { undos, timer };
+  }
+
   // Deletes at once; the toast offers Undo for six seconds. A folder's boards go to the Inbox.
   // False when there is nothing to delete (the Inbox cannot be).
   async function remove(kind, id) {
@@ -66,13 +77,7 @@ function libraryActions({ getState, commit, notify, dropBoard, t }) {
     if (kind === 'folder' && id !== 'inbox' && has('folders', id)) undo = library.deleteFolder(state, id);
     if (kind === 'board' && has('boards', id)) undo = library.removeBoard(state, id);
     if (!undo) return false;
-    const undos = [...(undoing?.undos ?? []), undo];
-    forget();
-    const timer = setTimeout(() => {
-      undoing = null;
-      notify();
-    }, TOAST_MS);
-    undoing = { undos, timer };
+    offerUndo(undo);
     commit();
     if (kind === 'board') await dropBoard(id); // its page would add the board again
     return true;
@@ -95,6 +100,7 @@ function libraryActions({ getState, commit, notify, dropBoard, t }) {
     const { undos } = undoing;
     if (undos.length > 1) return { text: t('toast.deletedMany', { count: undos.length }), undo: true };
     const [value] = undos;
+    if (value.kind === 'password') return { text: t('toast.passwordDeleted', { name: boardTitle(t, value) }), undo: true };
     const name = value.kind === 'folder' ? value.folders[0].name : boardTitle(t, value.board);
     return { text: t('toast.deleted', { name }), undo: true };
   }
@@ -108,12 +114,12 @@ function libraryActions({ getState, commit, notify, dropBoard, t }) {
     commit();
   };
 
-  return { addFolder, renameFolder, move, remove, undo, toggleFolder, toast, dispose: forget };
+  return { addFolder, renameFolder, move, remove, undo, toggleFolder, toast, offerUndo, dispose: forget };
 }
 
 // Passwords and invites. A plain password leaves only through `revealPassword` and the clipboard,
 // and nothing here logs one or puts one in an error.
-function secretActions({ getState, commit, vault, confirm, t }) {
+function secretActions({ getState, commit, vault, offerUndo, t }) {
   const find = (id) => (Object.hasOwn(getState().boards, id) ? getState().boards[id] : null);
   let writing = Promise.resolve();
 
@@ -145,11 +151,18 @@ function secretActions({ getState, commit, vault, confirm, t }) {
   async function writePassword(id, text) {
     const board = find(id);
     if (!board) return false;
-    const secret = text === null ? null : await vault.seal(text);
-    // Without encryption the old password stays. The board may also have been removed meanwhile.
-    if ((text !== null && secret === null) || find(id) !== board) return false;
-    board.secret = secret;
-    if (secret) board.protected = true;
+    if (text === null) {
+      // Deleted at once; the toast offers Undo.
+      const undo = library.removePassword(getState(), id);
+      if (!undo) return false;
+      offerUndo(undo);
+    } else {
+      const secret = await vault.seal(text);
+      // Without encryption the old password stays. The board may also have been removed meanwhile.
+      if (secret === null || find(id) !== board) return false;
+      board.secret = secret;
+      board.protected = true;
+    }
     commit();
     return true;
   }
@@ -163,22 +176,7 @@ function secretActions({ getState, commit, vault, confirm, t }) {
     return done;
   }
 
-  // What the UI calls: deleting a saved password is asked first, with Cancel the default.
-  async function changePassword(id, text) {
-    if (text === null) {
-      const board = find(id);
-      if (!board) return false;
-      const sure = await confirm({
-        message: t('confirm.deletePassword', { title: boardTitle(t, board) }),
-        detail: t('confirm.deletePassword.detail'),
-        action: t('button.delete'),
-      });
-      if (!sure) return false;
-    }
-    return setPassword(id, text);
-  }
-
-  return { revealPassword, copyPassword, copyInvite, setPassword, changePassword };
+  return { revealPassword, copyPassword, copyInvite, setPassword };
 }
 
 // What the Miro preload reports about a board's password prompt. Only a view's own top frame on
@@ -197,21 +195,21 @@ function promptListener({ isView, onPrompt }) {
 }
 
 function registerIpc({
-  openBoard, openLink, addBoard, back, forward, overlay, setSidebar, setLanguage, setTheme, getLanguage, answerOffer,
-  isView, onPrompt, ...context
+  openBoard, openLink, addBoard, back, forward, overlay, openCard, closeCard, setSidebar, setLanguage, setTheme,
+  getLanguage, answerOffer, isView, onPrompt, ...context
 }) {
   const { win, getState, home } = context;
-  const { toast, dispose: forgetUndo, ...organise } = libraryActions(context);
+  const { toast, offerUndo, dispose: forgetUndo, ...organise } = libraryActions(context);
   const uiState = () => toUiState(getState(), getLanguage(), toast());
-  const secrets = secretActions(context);
+  const secrets = secretActions({ ...context, offerUndo });
   const handlers = {
     getState: uiState, openBoard, openLink, addBoard, home, back, forward, overlay, setSidebar, setLanguage, setTheme,
-    answerOffer,
+    answerOffer, openCard, closeCard,
     ...organise,
     revealPassword: secrets.revealPassword,
     copyPassword: secrets.copyPassword,
     copyInvite: secrets.copyInvite,
-    setPassword: secrets.changePassword,
+    setPassword: secrets.setPassword,
   };
 
   for (const [name, handler] of Object.entries(handlers)) {

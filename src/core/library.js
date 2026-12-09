@@ -147,6 +147,20 @@ function removeBoard(state, id) {
   return undo;
 }
 
+// Takes a board's saved password; `protected` stays, as Miro still asks for it.
+// Returns what `restore` needs to undo it, or null if there was none to delete.
+function removePassword(state, id) {
+  if (!Object.hasOwn(state.boards, id) || !state.boards[id].secret) return null;
+  const { title, secret } = state.boards[id];
+  state.boards[id].secret = null;
+  return { kind: 'password', id, title, secret };
+}
+
+// A password saved meanwhile wins.
+function restorePassword(state, { id, secret }) {
+  if (Object.hasOwn(state.boards, id)) state.boards[id].secret ??= secret;
+}
+
 function restoreFolder(state, { folders, boards, expanded }) {
   for (const folder of folders) {
     if (Object.hasOwn(state.folders, folder.id)) continue;
@@ -186,10 +200,11 @@ function restoreBoard(state, { board, wasLast }) {
   if (wasLast && state.lastBoardId === null) state.lastBoardId = back.id;
 }
 
-// Undoes a `deleteFolder` or `removeBoard`. What has lost its folder meanwhile goes to the Inbox.
+// Undoes a `deleteFolder`, `removeBoard` or `removePassword`. What has lost its folder meanwhile goes to the Inbox.
 function restore(state, undo) {
   if (undo?.kind === 'folder') restoreFolder(state, undo);
   if (undo?.kind === 'board') restoreBoard(state, undo);
+  if (undo?.kind === 'password') restorePassword(state, undo);
 }
 
 // Expands every folder above the board and returns them, root first.
@@ -227,6 +242,6 @@ function searchBoards(state, query) {
 
 module.exports = {
   MIN_SIDEBAR, MAX_SIDEBAR, createLibrary, children, countBoards, recordBoard, addFolder, renameFolder,
-  deleteFolder, move, removeBoard, restore, revealBoard, searchBoards, folderPath,
+  deleteFolder, move, removeBoard, removePassword, restore, revealBoard, searchBoards, folderPath,
   setSidebar, setLanguage, setTheme,
 };

@@ -88,7 +88,6 @@ header {
 
 button,
 input,
-dialog,
 #resizer,
 #status { /* a cut-off message shows the rest on hover */
   -webkit-app-region: no-drag;
@@ -928,63 +927,125 @@ header:has(#save-offer:not([hidden])) #board-state { /* the offer needs the room
 
 main {
   grid-area: 2 / 2;
+  display: grid;
+  place-items: safe center;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
   background-color: var(--canvas);
   background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.5px);
   background-size: 22px 22px;
 }
 
-/* Password dialog */
-
-dialog {
-  width: 340px;
-  padding: 16px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
-}
-
-dialog::backdrop {
-  background: rgb(0 0 0 / 0.12);
-}
-
-dialog h1 {
-  margin: 0 0 12px;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.line {
+/* The card in the Miro view's place (src/ui/card.js). */
+.card {
   display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-#password {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
+  flex-direction: column;
+  gap: 12px;
+  width: 320px;
+  max-width: 100%;
   box-sizing: border-box;
-  padding: 0 8px;
+  margin: 12px 0;
+  padding: 24px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-row);
-  outline-offset: -1px;
+  border-radius: 12px;
 }
 
-#password-status {
-  min-height: 18px;
-  margin: 8px 0;
+.card h1,
+.card p {
+  margin: 0;
+}
+
+.card h1 {
+  display: -webkit-box; /* a long title is cut off after three lines */
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 20px;
+}
+
+.card-lock .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.card-text {
   font-size: 12px;
   color: var(--text-muted);
 }
 
-#delete-password {
-  margin-right: auto;
+.card-body,
+.card form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card label {
+  margin-bottom: -8px; /* close to its field */
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.card input {
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  outline-offset: -1px;
+}
+
+.card form .button {
+  height: 36px;
+  font-size: 13px;
+  border-radius: var(--radius-field);
+}
+
+.card-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.card-actions .button {
+  flex: 1;
+}
+
+.card #password-status:empty {
+  display: none;
+}
+
+.card #password-status {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.card-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.card-undo .text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

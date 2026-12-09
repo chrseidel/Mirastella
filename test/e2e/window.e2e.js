@@ -43,8 +43,8 @@ exports.tests = (temp) => {
     ['the UI gets window.keeper and no secrets; Miro gets nothing', async () => {
       await keeper.openLink(SHARED);
       assert.deepEqual(await ui('Object.keys(window.keeper).sort()'),
-        ['addBoard', 'addFolder', 'answerOffer', 'back', 'copyInvite', 'copyPassword', 'forward', 'getState', 'home', 'move',
-          'onFocusSearch', 'onState', 'openBoard', 'openLink', 'overlay', 'remove', 'renameFolder', 'revealPassword',
+        ['addBoard', 'addFolder', 'answerOffer', 'back', 'closeCard', 'copyInvite', 'copyPassword', 'forward', 'getState', 'home', 'move',
+          'onFocusSearch', 'onState', 'openBoard', 'openCard', 'openLink', 'overlay', 'remove', 'renameFolder', 'revealPassword',
           'setLanguage', 'setPassword', 'setSidebar', 'setTheme', 'toggleFolder', 'undo']);
       const state = await ui('window.keeper.getState()');
       assert.deepEqual(state.boards['a='],

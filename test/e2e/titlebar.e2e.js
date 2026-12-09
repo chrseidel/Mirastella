@@ -102,7 +102,7 @@ exports.tests = (temp) => {
       assert.equal(await region('aside .titlebar'), 'drag');
       assert.equal(await region('header'), 'drag');
       for (const selector of ['#back', '#forward', '#toggle-sidebar', '#copy-invite', '#edit-password',
-        '#save-offer-save', '#save-offer-dismiss', '#search', '#add', '#resizer', '#password', '#status']) {
+        '#save-offer-save', '#save-offer-dismiss', '#search', '#add', '#resizer', '#status']) {
         assert.equal(await region(selector), 'no-drag', selector);
       }
     }],

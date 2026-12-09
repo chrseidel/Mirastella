@@ -31,7 +31,8 @@ Whether Miro's terms of service allow an app like this has **not been checked**.
   immediate. The least recently shown one is closed first.
 - **Passwords:** after you type a board password and the board opens, the top bar offers to
   save it. A saved password is filled in once per prompt; if Miro rejects it, the top bar says
-  so and you type it yourself. Edit password reveals, copies, changes or deletes it. Copy
+  so and you type it yourself. Edit password shows a card in place of the board that reveals,
+  copies, changes or deletes it (Esc closes it); a deletion can be undone for 6 seconds. Copy
   invite copies the board's link, plus the password if one is saved.
 - **Import:** if the official Miro app's saved tabs are found on a start, Boardkeeper offers
   once to import them into a folder named "Imported". The Miro app's file is only read.

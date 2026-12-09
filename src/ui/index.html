@@ -62,30 +62,15 @@
       <button id="edit-password" class="button" type="button" data-i18n="top.editPassword" disabled></button>
       <span id="loading-bar" class="loading-bar"></span>
     </header>
-    <!-- The Miro view lies over this space. -->
+    <!-- The Miro view lies over this space. A card (card.js) takes its place. -->
     <main></main>
-    <dialog id="password-dialog" aria-labelledby="password-title">
-      <form>
-        <h1 id="password-title"></h1>
-        <div class="line">
-          <input id="password" type="password" data-i18n-aria-label="password.label" autocomplete="off" spellcheck="false">
-          <button id="reveal-password" class="button" type="button" data-i18n="button.reveal"></button>
-          <button id="copy-password" class="button" type="button" data-i18n="button.copy"></button>
-        </div>
-        <p id="password-status" role="status"></p>
-        <div class="line">
-          <button id="delete-password" class="button danger" type="button" data-i18n="button.delete"></button>
-          <button id="close-password" class="button" type="button" data-i18n="button.close"></button>
-          <button id="save-password" class="button primary" type="submit" data-i18n="button.save"></button>
-        </div>
-      </form>
-    </dialog>
     <script src="../core/i18n.js"></script>
     <script src="icons.js"></script>
     <script src="tree.js"></script>
     <script src="menu.js"></script>
     <script src="dnd.js"></script>
     <script src="toast.js"></script>
+    <script src="card.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { app } = require('electron');
 
-const TIMEOUT_MS = 120_000; // the suite takes about 45 s
+const TIMEOUT_MS = 180_000; // the suite takes about 80 s
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'boardkeeper-e2e-'));
 
 function finish(code) {

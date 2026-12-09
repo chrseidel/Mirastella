@@ -1,7 +1,7 @@
 // `npm run shots`: pictures of the app with invented demo data (the concept's tree), offline, in a
 // hidden window on a temporary directory. Writes PNGs to dist/shots/: light and dark, German and
 // English, sidebar open and collapsed, at 1440x900 and at the minimum width, with five boards in
-// memory as in figure 1 (Roadmap 2027 unlocked); then search results, organising as in figure 3
+// memory as in figure 1 (Roadmap 2027 unlocked); then the password card, search results, organising as in figure 3
 // (a row's menu, a drag in progress, a new folder in its row, the undo toast), a locked board and a
 // board that is loading.
 // The traffic lights are native and never in a capture: grey stand-ins mark where they are.
@@ -100,10 +100,12 @@ function boardPage(title) {
 <small>MIRO-BOARD (STAND-IN)</small><b>${text}</b>`;
 }
 
+// No encryption, but for the pictures of a saved password. Nothing is really encrypted.
 const fakeSafeStorage = {
-  isAsyncEncryptionAvailable: async () => false,
-  encryptStringAsync: async () => { throw new Error('none'); },
-  decryptStringAsync: async () => { throw new Error('none'); },
+  available: false,
+  isAsyncEncryptionAvailable: async () => fakeSafeStorage.available,
+  encryptStringAsync: async (text) => Buffer.from(text),
+  decryptStringAsync: async (bytes) => ({ result: bytes.toString(), shouldReEncrypt: false }),
 };
 
 async function waitFor(check, what, ms = 10_000) {
@@ -253,7 +255,7 @@ async function main() {
       }
     }
   }
-  // Two states the loops do not reach: the save offer with a message, and the password dialog.
+  // A state the loops do not reach: the save offer with a message.
   // The offer is unhidden by hand; for real it follows a typed password that Miro accepted.
   keeper.win.setContentSize(1440, HEIGHT);
   for (const theme of ['light', 'dark']) {
@@ -266,14 +268,57 @@ async function main() {
     await pause(400);
     fs.writeFileSync(path.join(OUT, `de-${theme}-offer-1440.png`), await compose(painter, keeper));
     await ui(`document.querySelector('#save-offer').hidden = true;
-      document.querySelector('#status').textContent = ''; document.querySelector('#edit-password').click(); null`);
-    await waitFor(() => !keeper.view.getVisible(), 'the dialog');
-    await pause(400);
-    fs.writeFileSync(path.join(OUT, `de-${theme}-dialog-1440.png`), await compose(painter, keeper));
-    await ui('document.querySelector("#close-password").click(); null');
-    await waitFor(() => keeper.view.getVisible(), 'the dialog closed');
-    written.push(`de-${theme}-offer-1440.png`, `de-${theme}-dialog-1440.png`);
+      document.querySelector('#status').textContent = ''; null`);
+    written.push(`de-${theme}-offer-1440.png`);
   }
+
+  // The password card in the board area: without a password; refused without encryption; with a saved
+  // one, revealed; and just deleted, with the toast (collapsed: with Undo in the card).
+  const [minWidth0, minHeight] = keeper.win.getMinimumSize();
+  const card = async (name) => {
+    await pause(400);
+    fs.writeFileSync(path.join(OUT, name), await compose(painter, keeper));
+    written.push(name);
+  };
+  const press = (id) => ui(`document.querySelector('${id}').click(); null`);
+  const fill = (value) => ui(`{ const input = document.querySelector('#password'); input.value = ${JSON.stringify(value)};
+    input.dispatchEvent(new Event('input')); input.focus(); } null`);
+  const says = () => waitFor(() => ui('Boolean(document.querySelector("#password-status")?.textContent)'), 'the message');
+  const shownId = ids.get(SHOWN);
+  for (const [language, theme] of [['de', 'light'], ['de', 'dark'], ['en', 'light']]) {
+    keeper.win.setContentSize(1440, HEIGHT);
+    await ui(`Promise.all([window.keeper.setLanguage('${language}'), window.keeper.setTheme('${theme}')])`);
+    await waitFor(async () => await ui(`innerWidth === 1440 && document.documentElement.lang === '${language}'`), 'the setting');
+    await press('#edit-password');
+    await waitFor(() => !keeper.view.getVisible() && ui('Boolean(document.querySelector("#card"))'), 'the card');
+    await card(`${language}-${theme}-card-empty-1440.png`);
+    await fill('geheim');
+    await press('#save-password');
+    await says();
+    await card(`${language}-${theme}-card-refused-1440.png`);
+    fakeSafeStorage.available = true;
+    await ui(`window.keeper.setPassword(${JSON.stringify(shownId)}, 'Nordwerk-2026!')`);
+    await fill('');
+    await press('#reveal-password');
+    await waitFor(() => ui('document.querySelector("#password").type === "text"'), 'the password');
+    await card(`${language}-${theme}-card-saved-1440.png`);
+    keeper.win.setContentSize(minWidth0, minHeight);
+    await waitFor(async () => await ui(`innerWidth === ${minWidth0}`), 'the width');
+    await card(`${language}-${theme}-card-saved-${minWidth0}x${minHeight}.png`);
+    keeper.win.setContentSize(1440, HEIGHT);
+    await press('#delete-password');
+    await waitFor(() => ui('!document.querySelector("#toast").hidden'), 'the toast');
+    await card(`${language}-${theme}-card-deleted-1440.png`);
+    await ui('window.keeper.setSidebar({ collapsed: true })');
+    await waitFor(() => ui('Boolean(document.querySelector("#card-undo"))'), 'the undo in the card');
+    await card(`${language}-${theme}-card-deleted-collapsed-1440.png`);
+    await ui('window.keeper.undo()');
+    await ui(`window.keeper.setPassword(${JSON.stringify(shownId)}, null)`);
+    await ui('Promise.all([window.keeper.closeCard(), window.keeper.setSidebar({ collapsed: false })])');
+    await waitFor(() => keeper.view.getVisible(), 'the card closed');
+    fakeSafeStorage.available = false;
+  }
+  await ui("window.keeper.setLanguage('de')");
 
   // Search results, as in figure 3.
   for (const theme of ['light', 'dark']) {
@@ -330,6 +375,7 @@ async function main() {
     send({ type: 'mouseUp', x, y: Math.round(folder.top + folder.height / 2), button: 'left', clickCount: 1 });
 
     // A new folder, named in its row.
+    await pause(1100); // dnd.js swallows a click until a timer runs, which a hidden page may do a second late
     await ui('document.querySelector("#add").click(); null');
     await waitFor(() => ui('Boolean(document.querySelector("#menu:not([hidden])"))'), 'the + menu');
     await shoot(`de-${theme}-add-1440.png`);
@@ -345,7 +391,7 @@ async function main() {
     await ui('window.keeper.undo()');
   }
 
-  // A protected board that is not unlocked, as in figure 2 (the card in the board area comes later).
+  // A protected board that is not unlocked, as in figure 2 (the unlock card comes later).
   await ui("window.keeper.setTheme('dark')");
   await keeper.openBoard(ids.get('Stakeholder-Map'));
   await settled('Stakeholder-Map');

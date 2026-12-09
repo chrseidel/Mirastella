@@ -1,0 +1,184 @@
+// The card in the board area, where the Miro view is otherwise: main hides the view while it pushes a
+// card. Loaded by a <script> before app.js. Titles come from the web: textContent only.
+// A password is in the page only while typed, or after Reveal, and goes with the card.
+//
+// `card.show(pushed, view)` draws what main pushes: null, or `{type, boardId}`; `view` is
+// `{t, board, toast}`. A card is built once for its type and board and then only updated, so that a
+// state push never touches what is typed in it. Each type has a builder in `types`, which fills the
+// shell and returns `update(pushed, view)`.
+// `remember()` notes where the focus is and returns a function that finds that element again;
+// `fallback()` is where the focus goes when it is gone.
+function createCard(host, { keeper, remember, fallback }) {
+  let current = null; // { key, boardId, element, opener, update }: a new object for each card shown
+
+  function make(tag, properties = {}, children = []) {
+    const element = Object.assign(document.createElement(tag), properties);
+    element.append(...children);
+    return element;
+  }
+  const button = (id, className = 'button', type = 'button') => make('button', { id, type, className });
+
+  // Reveal, copy, change and delete the saved password of one board.
+  function edit(shell, boardId) {
+    // A late answer must not reach a card that has been closed or replaced.
+    const session = current;
+    const live = () => current === session;
+    let view = null;
+    let statusKey = null; // kept as a key, to follow the language
+    let revealed = null; // what Reveal put into the field
+
+    const input = make('input', { id: 'password', type: 'password', autocomplete: 'off', spellcheck: false });
+    const label = make('label', { htmlFor: 'password' });
+    const save = button('save-password', 'button primary', 'submit');
+    const reveal = button('reveal-password');
+    const copy = button('copy-password');
+    const remove = button('delete-password', 'button danger');
+    const status = make('p', { id: 'password-status' });
+    status.setAttribute('role', 'status');
+    const form = make('form', {}, [label, input, save]);
+    shell.body.append(form, make('div', { className: 'card-actions' }, [reveal, copy, remove]), status);
+
+    function say(key) {
+      statusKey = key;
+      status.textContent = key ? view.t(key) : '';
+    }
+
+    // Takes a revealed password out of the field again, unless it has been changed since.
+    function hide() {
+      if (revealed !== null && input.value === revealed) input.value = '';
+      revealed = null;
+      input.type = 'password';
+    }
+
+    const ready = () => { save.disabled = input.value === ''; };
+
+    input.addEventListener('input', () => {
+      say(null);
+      ready();
+    });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!live() || input.value === '') return;
+      const saved = await keeper.setPassword(boardId, input.value);
+      if (!live()) return;
+      if (saved) keeper.closeCard(boardId);
+      else say(view.board.hasPassword ? 'status.notSavedKept' : 'status.notSaved');
+    });
+    reveal.addEventListener('click', async () => {
+      const before = input.value;
+      const password = await keeper.revealPassword(boardId);
+      if (!live() || input.value !== before) return;
+      if (password === null) return say('status.notShown');
+      input.type = 'text';
+      input.value = revealed = password;
+      say(null);
+      ready();
+    });
+    copy.addEventListener('click', async () => {
+      const copied = await keeper.copyPassword(boardId);
+      if (live()) say(copied ? 'status.passwordCopied' : 'status.passwordNotCopied');
+    });
+    remove.addEventListener('click', async () => {
+      const deleted = await keeper.setPassword(boardId, null);
+      if (!live() || !deleted) return;
+      hide();
+      say(null);
+      ready();
+      input.focus(); // the button is disabled now
+    });
+
+    return (_pushed, next) => {
+      view = next;
+      const { t, board } = view;
+      const { hasPassword } = board;
+      shell.title.textContent = t('password.title', { title: boardTitle(t, board) });
+      shell.text.textContent = t(hasPassword ? 'password.hint.saved' : 'password.hint.none');
+      label.textContent = t('password.label');
+      input.placeholder = t(hasPassword ? 'password.saved' : 'password.none');
+      save.textContent = t('button.save');
+      reveal.textContent = t('button.reveal');
+      copy.textContent = t('button.copy');
+      remove.textContent = t('button.delete');
+      for (const other of [reveal, copy, remove]) other.disabled = !hasPassword;
+      ready();
+      say(statusKey);
+    };
+  }
+
+  const types = { edit };
+
+  // The frame every card has: a lock, a way out, a title, a line of text, then the type's own part.
+  function build(pushed, key) {
+    const lock = make('span', { className: 'card-lock' }, [icon('lock')]);
+    const closeButton = button('close-password');
+    const title = make('h1', { id: 'card-title' });
+    const text = make('p', { className: 'card-text' });
+    const body = make('div', { className: 'card-body' });
+    const element = make('section', { id: 'card', className: 'card' }, [
+      make('div', { className: 'card-top' }, [lock, closeButton]), title, text, body,
+    ]);
+    element.setAttribute('aria-labelledby', 'card-title');
+    closeButton.addEventListener('click', close);
+
+    current = { key, boardId: pushed.boardId, element, opener: remember() };
+    const update = types[pushed.type]({ title, text, body }, pushed.boardId);
+    let undo = null; // the deletion's toast, where the sidebar cannot show it
+
+    current.update = (next, view) => {
+      closeButton.textContent = view.t('button.close');
+      update(next, view);
+      if (!view.toast) {
+        undo?.remove();
+        undo = null;
+        return;
+      }
+      if (!undo) {
+        const action = make('button', { type: 'button', className: 'toast-undo' });
+        action.addEventListener('click', () => keeper.undo());
+        undo = make('div', { id: 'card-undo', className: 'card-undo' }, [make('span', { className: 'text' }), action]);
+        undo.setAttribute('role', 'status');
+        element.append(undo);
+      }
+      undo.firstChild.textContent = view.toast.text;
+      undo.lastChild.textContent = view.t('toast.undo');
+    };
+    host.append(element);
+  }
+
+  function remove() {
+    if (!current) return;
+    const { element, opener } = current;
+    const hadFocus = element.contains(document.activeElement);
+    current = null;
+    for (const input of element.querySelectorAll('input')) input.value = '';
+    element.remove();
+    if (!hadFocus) return;
+    const back = opener();
+    (back?.isConnected && back !== document.body && !back.disabled ? back : fallback()).focus();
+  }
+
+  function show(pushed, view) {
+    const key = pushed && `${pushed.type}:${pushed.boardId}`;
+    const fresh = current?.key !== key;
+    if (fresh) {
+      // A card that replaces another hands on what the focus goes back to.
+      const opener = current?.element.contains(document.activeElement) ? current.opener : null;
+      remove();
+      if (!pushed) return;
+      build(pushed, key);
+      if (opener) current.opener = opener;
+    }
+    if (!pushed) return;
+    current.update(pushed, view);
+    if (fresh) focus();
+  }
+
+  const focus = () => current?.element.querySelector('input')?.focus();
+
+  // Esc and Close: main takes the card away and brings the view back.
+  function close() {
+    if (current) keeper.closeCard(current.boardId);
+  }
+
+  return { show, focus, close };
+}
