@@ -67,7 +67,8 @@ function createCard(host, { keeper, remember, fallback }) {
     reveal.addEventListener('click', async () => {
       const before = input.value;
       const password = await keeper.revealPassword(boardId);
-      if (!live() || input.value !== before) return;
+      // Dropped too if the password has been deleted meanwhile.
+      if (!live() || input.value !== before || !view.board.hasPassword) return;
       if (password === null) return say('status.notShown');
       input.type = 'text';
       input.value = revealed = password;

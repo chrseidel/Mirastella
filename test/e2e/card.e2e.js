@@ -253,15 +253,28 @@ exports.tests = (temp) => {
     }],
 
     ['a card for a board that is not shown changes that board alone', async () => {
+      const barDisabled = async () => [await disabled('#copy-invite'), await disabled('#edit-password')];
       await call('openCard', 'b=');
       await opened();
+      // The top bar acts on the shown board, A: beside B's card it could share the wrong password.
+      await waitFor(async () => (await barDisabled()).every(Boolean), 'the top bar off');
+      const written = await copied(async () => {
+        await click('#copy-invite');
+        await click('#edit-password');
+        await pause(100);
+      });
+      assert.deepEqual(written, []);
+      assert.equal(await text('#card-title'), 'Password for “Sprint Retro”');
       await type('typed for b');
       await call('openCard', 'a='); // another board: the field starts empty
       await waitFor(async () => (await field()).value === '', 'an empty field');
+      // The shown board's own card leaves the buttons on.
+      await waitFor(async () => !(await barDisabled()).some(Boolean), 'the top bar on');
       await call('openCard', 'b=');
       await type('new for b');
       await click('#save-password');
       await closed();
+      assert.deepEqual(await barDisabled(), [false, false]);
       assert.equal(secretOf('b='), 'new for b');
       assert.equal(secretOf('a='), 'for a');
       await call('openCard', 'nope=');
@@ -303,8 +316,20 @@ exports.tests = (temp) => {
       await type('typed meanwhile');
       release();
       await pause(100);
-      keeper.safeStorage.decryptStringAsync = real;
       assert.deepEqual(await field(), { type: 'password', value: 'typed meanwhile' });
+
+      // Nor once the password has been deleted.
+      release = null;
+      await type('');
+      await click('#reveal-password');
+      await waitFor(() => release, 'the decryption');
+      await click('#delete-password');
+      await waitFor(async () => await disabled('#delete-password'), 'the password gone');
+      release();
+      await pause(100);
+      keeper.safeStorage.decryptStringAsync = real;
+      assert.deepEqual(await field(), { type: 'password', value: '' });
+      await call('undo');
       await click('#close-password');
       await closed();
       await close(keeper);

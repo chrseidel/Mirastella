@@ -514,11 +514,12 @@ darkScheme.addEventListener('change', () => {
   if (state) updateFooter();
 });
 
-// The top bar's buttons act on the shown board.
-function updateActions() {
-  const known = Object.hasOwn(state.boards, activeBoardId);
-  copyInvite.disabled = !known;
-  editPassword.disabled = !known;
+// The top bar's buttons act on the shown board. Beside another board's card they are off, so that
+// nobody takes the shown board's password for the card's.
+function updateActions(cardBoardId) {
+  const usable = Object.hasOwn(state.boards, activeBoardId) && (cardBoardId ?? activeBoardId) === activeBoardId;
+  copyInvite.disabled = !usable;
+  editPassword.disabled = !usable;
 }
 
 // For the shown board, or from a row's menu for any board. Main hides the Miro view and says so.
@@ -565,7 +566,7 @@ window.keeper.onState((newState, boardId, prompt, frame) => {
   forwardButton.disabled = !frame.canForward;
   document.body.classList.toggle('full-screen', frame.fullScreen);
   applySidebar();
-  updateActions();
+  updateActions(frame.card?.boardId);
   showBoardState();
   updateFooter();
   toast.show(state.sidebarCollapsed ? null : state.toast);
