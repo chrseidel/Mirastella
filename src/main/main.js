@@ -120,7 +120,9 @@ function createApp({
   // A typed password waits here for Save; it never goes to the UI.
   const prompts = new Map();
   const busy = new Set(); // views whose page is loading, or has not started yet
-  const unlocked = new Set(); // boards whose prompt was passed in this run; never saved
+  // Boards that opened in this run, past a prompt or without one, and have not asked since; never saved.
+  // Pushed only for protected boards: their lock is open.
+  const unlocked = new Set();
 
   function bounds() {
     const [width, height] = win.getContentSize();
@@ -344,7 +346,7 @@ function createApp({
       fullScreen,
       recent: recent(),
       loading: loading(),
-      unlocked: [...unlocked],
+      unlocked: [...unlocked].filter((id) => Object.hasOwn(state.boards, id) && state.boards[id].protected),
       card,
     };
     win.webContents.send('state', ipc.uiState(), activeBoardId, promptUi(), frame);
@@ -434,10 +436,8 @@ function createApp({
     if (kind === 'ready') {
       entry.opened = boardId;
       entry.checking = null;
-      if (entry.prompted === boardId) {
-        entry.prompted = null;
-        unlocked.add(boardId);
-      }
+      entry.prompted = null;
+      unlocked.add(boardId);
       const decision = entry.flow.boardReady(boardId);
       const fromCard = entry.fromCard?.boardId === boardId ? entry.fromCard : null;
       entry.fromCard = null;

@@ -85,7 +85,8 @@ function demoLibrary() {
   return { state, titles };
 }
 
-// A stand-in for a Miro board: a dotted canvas with the board's name.
+// A stand-in for a Miro board: a dotted canvas with the board's name, and Miro's board controls (empty),
+// by which an opened board is known.
 function boardPage(title) {
   const text = title.replace(/[<&>]/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html><meta charset="utf-8"><title>${text} - Miro</title>
@@ -97,7 +98,7 @@ function boardPage(title) {
   small { display: block; margin-bottom: 6px; font-size: 9px; letter-spacing: .12em; color: var(--muted); }
   b { font-size: 17px; font-weight: 600; }
 </style>
-<small>MIRO-BOARD (STAND-IN)</small><b>${text}</b>`;
+<small>MIRO-BOARD (STAND-IN)</small><b>${text}</b><div data-testid="canvas-controls-wrapper"></div>`;
 }
 
 // No encryption, but for the pictures of a saved password. Nothing is really encrypted.

@@ -194,6 +194,9 @@ exports.tests = (temp) => {
       await opened(contents);
       await cardGone();
       assert.equal(board('lockednoprompt=').secret, null);
+      // Open in this run, so its lock is open and the top bar does not say it is protected.
+      await waitFor(async () => await lockOf('lockednoprompt=') === 'open', 'the open lock');
+      assert.equal(await ui('document.querySelector("#board-state").dataset.kind'), 'cached');
     }],
 
     ['without an answer from Miro the card gives way to Miro\'s prompt', async () => {

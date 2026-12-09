@@ -109,6 +109,15 @@ exports.tests = (temp) => {
       key('Return');
       await closed();
       assert.equal(secretOf('b='), PASSWORD);
+      // Now protected, but open in this run: an open lock, and the top bar does not say protected.
+      // The stand-in page draws Miro's board controls, as an opened board does.
+      await inPage(keeper.view.webContents, `{
+        const controls = document.createElement('div');
+        controls.dataset.testid = 'canvas-controls-wrapper';
+        document.body.append(controls);
+      } null`);
+      await waitFor(() => ui('Boolean(document.querySelector(\'#tree .row[data-id="b="] .icon-lockOpen\'))'), 'the open lock');
+      assert.equal(await ui('document.querySelector("#board-state").dataset.kind'), 'cached');
 
       await openCard();
       assert.deepEqual(await field(), { type: 'password', value: '' });

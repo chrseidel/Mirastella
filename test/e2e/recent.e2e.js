@@ -307,6 +307,10 @@ exports.tests = (temp) => {
       await ui(`document.querySelector('#rail .rail-board[data-id="${other}"]').click()`);
       await waitFor(() => shownBoard() === other, 'the board from the rail');
       assert.equal(await ui(`document.querySelector('#rail .rail-board[data-id="${other}"]').getAttribute('aria-current')`), 'true');
+      // ⌃2 still goes back to the board before, with the sidebar collapsed.
+      menuItem('Recent Board 2').click();
+      await waitFor(() => shownBoard() === rail[0].id, 'the board before, from ⌃2');
+      assert.equal(keeper.getState().sidebarCollapsed, true);
       await ui('window.keeper.setSidebar({ collapsed: false })');
       await collapsed(false);
     }],
