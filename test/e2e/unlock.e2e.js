@@ -22,7 +22,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Marked protected without a saved password: the card shows at once.
 const PROTECTED = ['lockedtick=', 'lockedlate=', 'lockednoprompt=', 'lockedhang=', 'lockedmiro=', 'lockedesc=',
-  'lockedlateswitch=', 'lockedother=', 'lockedslowerA=', 'lockedslowerB='];
+  'lockedlateswitch=', 'lockedother=', 'lockedslowerA=', 'lockedslowerB=', 'lockedempty='];
 
 exports.tests = (temp) => {
   const dir = path.join(temp, 'unlock');
@@ -70,6 +70,20 @@ exports.tests = (temp) => {
     await waitFor(() => keeper.boardOf(shown()) === id, `board ${id}`);
     return shown();
   }
+  // The saved password of `id` is being checked; it is deleted in the edit card, and the board left and
+  // shown again.
+  async function deletedWhileChecking(id) {
+    const contents = await show(id);
+    await waitFor(() => has(contents, SPINNER), 'the check of the saved password');
+    await call('openCard', id);
+    await waitFor(() => ui('document.querySelector("#delete-password")?.disabled === false'), 'the edit card');
+    await ui('document.querySelector("#delete-password").click(); null');
+    await waitFor(() => board(id).secret === null, 'the password deleted');
+    await show('plain=');
+    await show(id);
+    await cardUp();
+    return contents;
+  }
   // What main pushes, as the UI gets it.
   const record = () => ui(`window.pushed = []; window.keeper.onState((...args) => window.pushed.push(JSON.stringify(args))); null`);
   const pushed = () => ui('window.pushed.join("")');
@@ -80,6 +94,10 @@ exports.tests = (temp) => {
       for (const id of ['plain=', 'lockedsaved=', 'lockedslowfresh=', ...PROTECTED]) recordBoard(state, { id, title: id });
       state.boards['lockedsaved='].secret = seal(RIGHT);
       state.boards['lockedsaved='].protected = true;
+      for (const [id, password] of [['lockedslowerauto=', RIGHT], ['lockedslowerstale=', 'stale']]) {
+        recordBoard(state, { id, title: id });
+        Object.assign(state.boards[id], { secret: seal(password), protected: true });
+      }
       for (const id of PROTECTED) state.boards[id].protected = true;
       state.lastBoardId = 'plain=';
       store.save(path.join(dir, 'library.json'), state);
@@ -337,6 +355,48 @@ exports.tests = (temp) => {
       await cardGone();
       await waitFor(() => secretOf('lockedslowerB=') === RIGHT, 'the saved password');
       assert.deepEqual(await submitted(contents), ['first guess', RIGHT]);
+    }],
+
+    ['a saved password deleted while Miro checks it: the card waits and takes no other one', async () => {
+      const contents = await deletedWhileChecking('lockedslowerauto=');
+      assert.equal(await text('#unlock-submit'), 'Checking…', 'shown as checking');
+      await type('P2');
+      key('Return');
+      assert.equal(await call('unlock', 'lockedslowerauto=', 'P2', true), false);
+      await opened(contents);
+      await cardGone();
+      await pause(300);
+      assert.deepEqual(await submitted(contents), [RIGHT]);
+      assert.equal(board('lockedslowerauto=').secret, null, 'nothing is saved');
+      assert.equal(await offered(), false);
+    }],
+
+    ['and when Miro rejects the deleted one, the card takes the next', async () => {
+      const contents = await deletedWhileChecking('lockedslowerstale=');
+      assert.equal(await text('#unlock-submit'), 'Checking…', 'shown as checking');
+      await shows('#unlock-status', 'Wrong password', 2500); // before the card would give way
+      await type(RIGHT);
+      key('Return');
+      await opened(contents);
+      await cardGone();
+      await waitFor(() => secretOf('lockedslowerstale=') === RIGHT, 'the saved password');
+      assert.deepEqual(await submitted(contents), ['stale', RIGHT]);
+    }],
+
+    ['Enter on an empty field in Miro\'s prompt starts no check', async () => {
+      const contents = await show('lockedempty=');
+      await cardUp();
+      await waitFor(() => has(contents, SUBMIT), 'the prompt');
+      await ui('document.querySelector("#unlock-miro").click(); null');
+      await cardGone();
+      await inPage(contents, `document.querySelector('${INPUT}')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); null`);
+      await pause(200);
+      await show('plain=');
+      await show('lockedempty=');
+      await cardUp();
+      assert.equal(await text('#unlock-submit'), 'Unlock', 'ready for a password');
+      assert.deepEqual(await submitted(contents), []);
     }],
 
     ['an unlocked board stays open until quit', async () => {

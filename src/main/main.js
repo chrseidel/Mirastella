@@ -429,6 +429,7 @@ function createApp({
     const current = () => prompts.get(view) === entry && currentBoard(view) === boardId;
     if (!current()) return;
     if (kind === 'typed') {
+      if (value === '') return; // Enter on an empty field: Miro checks nothing
       entry.fromCard = null; // typed into Miro's own prompt: the top bar offers to save it
       entry.checking = boardId;
       return void entry.flow.typed(boardId, value);
@@ -462,10 +463,12 @@ function createApp({
     const saved = secret ? await vault.open(secret) : null;
     if (!current()) return;
     const decision = entry.flow.promptShown(boardId, saved);
-    // The card's password was wrong: the card says so; the top bar's message is about a saved one.
-    if (decision?.type === 'rejected' && entry.fromCard?.boardId === boardId) {
-      if (unlocking(view, boardId) && card.status === 'checking') setUnlockStatus('wrong');
-      return notify();
+    // A card waiting on the check says so itself, also for a saved password deleted meanwhile.
+    // For the card's own password there is no top bar message: that one is about a saved one.
+    if (decision?.type === 'rejected') {
+      const waiting = unlocking(view, boardId) && card.status === 'checking';
+      if (waiting) setUnlockStatus('wrong');
+      if (waiting || entry.fromCard?.boardId === boardId) return notify();
     }
     if (decision === null && saved === null) {
       if (view === pool.shown && activeBoardId === boardId) offerUnlock(true);
@@ -492,6 +495,7 @@ function createApp({
     if (!decision) return;
     if (decision.type === 'fill') {
       entry.fromCard = null;
+      entry.checking = boardId;
       view.webContents.mainFrame.send('miro:fill', decision.password, boardId);
       return;
     }

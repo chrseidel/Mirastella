@@ -62,6 +62,7 @@
         const button = byTestid('rtb-password-access-input__set-btn');
         if (!button) return; // already checking
         const { value } = byTestid('rtb-password-access-input__input');
+        if (!value) return; // nothing to check
         window.submitted.push(value);
         byTestid('rtb-password-access-input__status')?.remove();
         button.replaceWith(element('div', 'rtb-password-access-input__spinner'));
