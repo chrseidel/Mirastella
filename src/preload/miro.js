@@ -96,7 +96,8 @@ function watch() {
     try {
       const input = document.querySelector(INPUT_SELECTOR);
       const here = () => typeof boardId === 'string' && boardOf(window.location.pathname) === boardId;
-      if (!input || typeof password !== 'string' || !here()) return;
+      // While Miro checks, it takes no new submit: the value would be left in the field unsent.
+      if (!input || typeof password !== 'string' || !here() || find(SPINNER_SELECTOR)) return;
       setValue(input, password);
       setTimeout(() => {
         if (!here()) {

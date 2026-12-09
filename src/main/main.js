@@ -115,7 +115,8 @@ function createApp({
   // view -> its password prompt: { flow, queue, offer: {boardId, password}|null, message: {boardId, key}|null,
   // prompted: the board whose prompt it showed and has not passed yet, or null,
   // opened: the board it showed open since, or null,
-  // fromCard: {boardId, save} while the last password filled came from the unlock card }.
+  // fromCard: {boardId, save} while the last password filled came from the unlock card,
+  // checking: the board whose submitted password Miro has not answered yet, or null }.
   // A typed password waits here for Save; it never goes to the UI.
   const prompts = new Map();
   const busy = new Set(); // views whose page is loading, or has not started yet
@@ -155,7 +156,7 @@ function createApp({
     byContents.set(view.webContents, view);
     prompts.set(view, {
       flow: createPromptFlow(), queue: Promise.resolve(), offer: null, message: null, prompted: null, opened: null,
-      fromCard: null,
+      fromCard: null, checking: null,
     });
     return view;
   }
@@ -195,7 +196,8 @@ function createApp({
     const board = state.boards[boardId];
     if (!asked && (!board.protected || board.secret || entry.opened === boardId)) return;
     unlock = { view, password: null, save: false, timer: null };
-    setCard({ type: 'unlock', boardId, status: 'ready' });
+    // Back while Miro checks a password: the card waits for that answer and takes no new one.
+    setCard({ type: 'unlock', boardId, status: entry.checking === boardId ? 'checking' : 'ready' });
     win.webContents.focus(); // the page may have had the keys
   }
 
@@ -260,9 +262,10 @@ function createApp({
   // Only into the page of the board it was typed for, as that page is now.
   function fillFromCard(view, entry, boardId, password) {
     unlock.password = null;
-    if (prompts.get(view) !== entry || currentBoard(view) !== boardId) return;
+    if (prompts.get(view) !== entry || currentBoard(view) !== boardId || entry.checking === boardId) return;
     const decision = entry.flow.submitted(boardId, password);
     entry.fromCard = { boardId, save: unlock.save };
+    entry.checking = boardId;
     view.webContents.mainFrame.send('miro:fill', decision.password, boardId);
     clearTimeout(unlock.timer); // the time for an answer starts now
     unlock.timer = null;
@@ -406,6 +409,7 @@ function createApp({
     if (entry.message?.boardId !== boardId) entry.message = null;
     if (entry.opened !== boardId) entry.opened = null;
     if (entry.fromCard?.boardId !== boardId) entry.fromCard = null;
+    if (entry.checking !== boardId) entry.checking = null;
   }
 
   // From the view's preload, through ipc.js, which vouches for the sender and the board.
@@ -424,10 +428,12 @@ function createApp({
     if (!current()) return;
     if (kind === 'typed') {
       entry.fromCard = null; // typed into Miro's own prompt: the top bar offers to save it
+      entry.checking = boardId;
       return void entry.flow.typed(boardId, value);
     }
     if (kind === 'ready') {
       entry.opened = boardId;
+      entry.checking = null;
       if (entry.prompted === boardId) {
         entry.prompted = null;
         unlocked.add(boardId);
@@ -445,6 +451,7 @@ function createApp({
     // A board that asks for a password is protected, whether or not one is saved, and locked again.
     entry.prompted = boardId;
     entry.opened = null;
+    entry.checking = null; // a new prompt, or a refusal: the check is over
     if (unlocked.delete(boardId)) notify();
     const board = Object.hasOwn(state.boards, boardId) ? state.boards[boardId] : null;
     if (board && !board.protected) {

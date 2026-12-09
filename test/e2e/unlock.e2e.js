@@ -22,7 +22,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Marked protected without a saved password: the card shows at once.
 const PROTECTED = ['lockedtick=', 'lockedlate=', 'lockednoprompt=', 'lockedhang=', 'lockedmiro=', 'lockedesc=',
-  'lockedlateswitch=', 'lockedother='];
+  'lockedlateswitch=', 'lockedother=', 'lockedslowerA=', 'lockedslowerB='];
 
 exports.tests = (temp) => {
   const dir = path.join(temp, 'unlock');
@@ -36,7 +36,7 @@ exports.tests = (temp) => {
   const has = (contents, selector) => inPage(contents, `Boolean(document.querySelector('${selector}'))`);
   const submitted = (contents) => inPage(contents, 'window.submitted');
   const text = (selector) => ui(`document.querySelector('${selector}')?.textContent ?? null`);
-  const shows = (selector, expected) => waitFor(async () => await text(selector) === expected, `${selector}: ${expected}`);
+  const shows = (selector, expected, ms) => waitFor(async () => await text(selector) === expected, `${selector}: ${expected}`, ms);
   const offered = () => ui('!document.querySelector("#save-offer").hidden');
   const status = () => ui('document.querySelector("#status").textContent');
   const cardType = () => ui('document.querySelector("#card")?.dataset.type ?? null');
@@ -286,6 +286,54 @@ exports.tests = (temp) => {
       assert.equal(await call('showMiroPrompt', 'lockedother='), false);
       await pause(200);
       assert.deepEqual(await submitted(shown()), ['a guess']);
+    }],
+
+    ['back while Miro checks: the card waits, takes no new password, and the first one is saved', async () => {
+      const contents = await show('lockedslowerA=');
+      await cardUp();
+      await waitFor(() => has(contents, SUBMIT), 'the prompt');
+      await type(RIGHT);
+      key('Return');
+      await waitFor(() => has(contents, SPINNER), 'the check');
+      // The page itself takes no fill while it checks.
+      contents.mainFrame.send('miro:fill', 'sent anyway', 'lockedslowerA=');
+      await pause(200);
+      assert.equal(await inPage(contents, `document.querySelector('${INPUT}').value`), RIGHT);
+      await show('plain=');
+      await show('lockedslowerA=');
+      await cardUp();
+      assert.equal(await text('#unlock-submit'), 'Checking…', 'shown as checking');
+      await type('second');
+      key('Return');
+      assert.equal(await call('unlock', 'lockedslowerA=', 'second', true), false);
+      // Miro's prompt is still a click away.
+      await ui('document.querySelector("#unlock-miro").click(); null');
+      await cardGone();
+      await opened(contents);
+      await waitFor(() => secretOf('lockedslowerA=') === RIGHT, 'the first password saved');
+      assert.deepEqual(await submitted(contents), [RIGHT]);
+      assert.equal(await offered(), false);
+    }],
+
+    ['back while Miro checks a wrong one: "wrong" shows, then the next one is taken', async () => {
+      const contents = await show('lockedslowerB=');
+      await cardUp();
+      await waitFor(() => has(contents, SUBMIT), 'the prompt');
+      await type('first guess');
+      key('Return');
+      await waitFor(() => has(contents, SPINNER), 'the check');
+      await show('plain=');
+      await show('lockedslowerB=');
+      await cardUp();
+      assert.equal(await text('#unlock-submit'), 'Checking…', 'shown as checking');
+      assert.equal(await call('unlock', 'lockedslowerB=', 'second', true), false);
+      await shows('#unlock-status', 'Wrong password', 6000);
+      await type(RIGHT);
+      key('Return');
+      await opened(contents);
+      await cardGone();
+      await waitFor(() => secretOf('lockedslowerB=') === RIGHT, 'the saved password');
+      assert.deepEqual(await submitted(contents), ['first guess', RIGHT]);
     }],
 
     ['an unlocked board stays open until quit', async () => {
