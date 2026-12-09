@@ -1,6 +1,6 @@
 // Turns the library into the rows of the sidebar. Loaded by a <script> and by the unit tests.
 // `view` is what main pushes besides the library, and the translation:
-// { t, query, recent: board ids in memory (current first), loading: board id|null, unlocked: board ids }.
+// { t, query, recent: board ids in memory (stable order), loading: board id|null, unlocked: board ids }.
 // The built-in names are searched as they are shown.
 function treeRows(state, view) {
   const names = typeof module === 'undefined' ? window : require('../core/i18n');

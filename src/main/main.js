@@ -93,7 +93,7 @@ function createApp({
     minWidth: 880, // leaves room for the top bar's buttons beside the widest sidebar
     minHeight: 400,
     show,
-    title: 'Boardkeeper',
+    title: 'Mirastella',
     titleBarStyle: 'hidden',
     trafficLightPosition: TRAFFIC_LIGHTS,
     webPreferences: {
@@ -256,7 +256,7 @@ function createApp({
       if (unlock !== session) return;
       if (entry.prompted === boardId) fillFromCard(view, entry, boardId, password);
       else session.password = password;
-    }).catch(() => console.error('Boardkeeper: password help failed'));
+    }).catch(() => console.error('Mirastella: password help failed'));
     notify();
     return true;
   }
@@ -306,8 +306,15 @@ function createApp({
     max: MAX_LOADED, counts: (key) => key !== HOME_KEY, create: createView, destroy: destroyView, show: showView,
   });
 
-  // The boards in memory, the shown one first: what "Recent" lists and the dots mark.
-  const recent = () => pool.keys().filter((key) => typeof key === 'string' && Object.hasOwn(state.boards, key));
+  // The boards in memory: what "Recent" lists and the dots mark. The order is stable: showing a board
+  // does not move it. A board that comes into memory goes on top; one that leaves just drops out.
+  let recentOrder = [];
+  function recent() {
+    const inMemory = pool.keys().filter((key) => typeof key === 'string' && Object.hasOwn(state.boards, key));
+    const kept = recentOrder.filter((key) => inMemory.includes(key));
+    recentOrder = [...inMemory.filter((key) => !kept.includes(key)), ...kept];
+    return recentOrder;
+  }
 
   // The shown board while its page loads, or null.
   function loading() {
@@ -371,7 +378,7 @@ function createApp({
       if (!sealed || !Object.hasOwn(state.boards, boardId)) return;
       recordBoard(state, { id: boardId, link: sealed });
       commit();
-    }).catch(() => console.error('Boardkeeper: could not save a board link'));
+    }).catch(() => console.error('Mirastella: could not save a board link'));
   }
 
   // A hidden view records its own board, as a navigation does, but it never changes which board
@@ -422,7 +429,7 @@ function createApp({
     if (!entry) return;
     // Password help may fail; the board opens anyway. The error could quote a password.
     entry.queue = entry.queue.then(() => handlePrompt(view, entry, boardId, kind, value))
-      .catch(() => console.error('Boardkeeper: password help failed'));
+      .catch(() => console.error('Mirastella: password help failed'));
   }
 
   async function handlePrompt(view, entry, boardId, kind, value) {
@@ -664,7 +671,7 @@ function createApp({
     notify();
     if (boardId !== null) return openBoard(boardId);
   }
-  // ⌃1 to ⌃5: the board at that place in Recent; ⌃2 is the one shown before.
+  // ⌃1 to ⌃5: the board at that place in Recent.
   function openRecent(number) {
     const boardId = recent()[number - 1];
     if (boardId) return openBoard(boardId);
@@ -805,7 +812,7 @@ function createApp({
   else home();
 
   // The error could quote a link, so it is dropped.
-  const imported = offerImport().catch(() => console.error('Boardkeeper: could not import boards'));
+  const imported = offerImport().catch(() => console.error('Mirastella: could not import boards'));
 
   return {
     win,

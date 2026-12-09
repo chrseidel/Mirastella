@@ -9,7 +9,7 @@
     "e2e": "electron test/e2e/run.js",
     "shots": "electron test/e2e/shots.js",
     "start": "electron .",
-    "package": "electron-packager . Boardkeeper --platform=darwin --arch=arm64 --out=dist --overwrite --ignore='^/(?!(src|package\\.json)($|/))' --ignore='\\.log$'"
+    "package": "electron-packager . Mirastella --icon=build/Mirastella.icns --platform=darwin --arch=arm64 --out=dist --overwrite --ignore='^/(?!(src|package\\.json)($|/))' --ignore='\\.log$'"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

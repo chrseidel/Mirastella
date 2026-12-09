@@ -1,4 +1,4 @@
-# Boardkeeper
+# Mirastella
 
 A small macOS app around miro.com that keeps boards in your own folder tree and remembers
 their share links and passwords. It is built for one user on one Mac, for personal use. It is
@@ -16,7 +16,7 @@ Whether Miro's terms of service allow an app like this has **not been checked**.
 - **Sidebar:** "Recent" at the top, then "All boards": folders, subfolders and an Inbox for new
   boards, in the order you give them. Search, drag and drop, and a footer with the legend of the
   two signals, the language button (DE/EN) and the theme button.
-  - **Recent** lists exactly the boards held in memory (up to 5), the shown one first, with ⌃1 to
+  - **Recent** lists exactly the boards held in memory (up to 5), in a fixed order (a new board goes on top; opening one does not move it), with ⌃1 to
     ⌃5. They open at once. Miro home does not count. It is empty after a start.
   - **Signals:** a green dot means in memory; a lock means password protected, an open lock that
     the board opened in this run. They also go into each row's screen-reader name.
@@ -74,7 +74,7 @@ Whether Miro's terms of service allow an app like this has **not been checked**.
   - **Edit password** (and Set password in the ⋯ menu) shows a card in the board area. It reveals,
     copies, changes or deletes the saved password; Esc closes it. A deletion can be undone for
     6 seconds. Copy invite copies the board's link, plus the password if one is saved.
-- **Import:** if the official Miro app's saved tabs are found on a start, Boardkeeper offers
+- **Import:** if the official Miro app's saved tabs are found on a start, Mirastella offers
   once to import them into a folder named "Imported". The Miro app's file is only read.
 
 ## Where data lives
@@ -88,7 +88,7 @@ Everything is in `~/Library/Application Support/boardkeeper/`:
   the pages it loaded; only `library.json` encrypts them.
 - `library.json.before-redesign`: the library as the old, pre-redesign app left it, copied once
   on the first start of the redesigned app, before the library is updated in place. It is never
-  replaced or read again. To go back to the old app, quit Boardkeeper and copy it over
+  replaced or read again. To go back to the old app, quit Mirastella and copy it over
   `library.json`. Its links and passwords are encrypted like the library's.
 - `library.json.damaged-<time>`: a library that could not be read is kept under this name and
   a new one is started. If the file cannot be read at all (its permissions, say), the app says
@@ -103,14 +103,16 @@ The official Miro app's file, read for the import, is
 
 ## Package
 
+The icon is `build/Mirastella.icns` (from the Mirastella-macOS-Icon set; the vector master is beside it).
+
     npm run package
 
-This writes `dist/Boardkeeper-darwin-arm64/Boardkeeper.app` (Apple silicon only). Copy it to
+This writes `dist/Mirastella-darwin-arm64/Mirastella.app` (Apple silicon only). Copy it to
 `/Applications` if you like. Quit the app before replacing it.
 
 The packaged app and `npm start` share the same data and Keychain entry, so run only one at a
-time. Both take the name `boardkeeper` from `package.json`. **Do not rename it or add a
-`productName`:** the app would then look for another data folder and another Keychain entry,
+time. Both take the internal name `boardkeeper` from `package.json`; the app is called Mirastella only
+on screen and in the bundle's name. **Do not rename it or add a `productName`:** the app would then look for another data folder and another Keychain entry,
 and the saved library and passwords would seem to be gone.
 
 The first time the packaged app needs the key, macOS may ask whether it may use

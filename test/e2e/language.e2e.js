@@ -268,7 +268,7 @@ exports.tests = (temp) => {
       const errors = [];
       const unreadable = () => { throw Object.assign(new Error('x'), { code: 'EACCES' }); };
       launch(app, unreadable, (...args) => errors.push(args), 'de-DE');
-      assert.deepEqual(errors, [['Boardkeeper kann nicht starten',
+      assert.deepEqual(errors, [['Mirastella kann nicht starten',
         'Die Bibliothek konnte nicht gelesen werden (EACCES). Sie wurde nicht verändert.']]);
     }],
   ];

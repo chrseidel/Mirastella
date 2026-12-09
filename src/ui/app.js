@@ -35,7 +35,7 @@ let focusWanted = null; // the key of the row that takes the focus once it is dr
 let scrolledTo = null; // the active board already scrolled into view
 let drag = null; // { offset, width, start } while the sidebar's edge is held
 let offerBoardId = null; // the board whose typed password main offers to save; the password stays there
-// What main says about the boards in memory: { recent: ids, current first; loading: id|null; unlocked: ids }.
+// What main says about the boards in memory: { recent: ids, in a stable order; loading: id|null; unlocked: ids }.
 let memory = { recent: [], loading: null, unlocked: [] };
 let results = []; // the search results shown, and the index of the one Enter opens
 let selected = 0;

@@ -15,7 +15,7 @@ const { createApp } = require('../../src/main/main');
 
 const OUT = path.join(__dirname, '../../dist/shots');
 const HEIGHT = 900;
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'boardkeeper-shots-'));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirastella-shots-'));
 
 app.setPath('userData', path.join(temp, 'electron'));
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND'); // nothing leaves the machine

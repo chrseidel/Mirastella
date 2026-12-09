@@ -7,7 +7,7 @@ const { createLibrary, recordBoard, addFolder, children } = require('../../src/c
 const { load, save } = require('../../src/core/store');
 
 function tempFile(t) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'boardkeeper-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'mirastella-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return { dir, file: path.join(dir, 'library.json') };
 }

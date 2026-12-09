@@ -81,13 +81,13 @@ exports.tests = (temp) => {
       assert.equal(await ui(`${row('b=')}.getAttribute('aria-label')`), 'Bravo, in memory');
     }],
 
-    ['a board in memory opens with no loading state, and moves to the top', async () => {
+    ['a board in memory opens with no loading state, and keeps its place', async () => {
       await ui(`window.sawLoading = false;
         new MutationObserver(() => {
           if (document.body.classList.contains('loading') || document.querySelector('.row .loading-bar')) window.sawLoading = true;
         }).observe(document.body, { attributes: true, childList: true, subtree: true }); null`);
       await open('c=');
-      await shows(recentIds, ['c=', 'f=', 'e=', 'd=', 'b='], 'Recent with c on top');
+      await shows(recentIds, ['f=', 'e=', 'd=', 'c=', 'b='], 'Recent unchanged after opening c');
       assert.equal(await ui('window.sawLoading'), false);
       assert.equal(await ui('document.querySelector("#board-state").textContent'), 'In memory');
       assert.equal(await ui('getComputedStyle(document.querySelector("#board-state .dot")).display'), 'block');
@@ -110,19 +110,20 @@ exports.tests = (temp) => {
       assert.equal(await ui(`${row('slow=')}.querySelector('.signals .dot') !== null`), true);
       assert.equal(await ui('document.querySelector("#board-state").textContent'), 'Im Speicher');
       assert.equal(await ui(`${row('slow=')}.getAttribute('aria-label')`), 'Sprint Retro, im Speicher');
-      await shows(recentIds, ['slow=', 'c=', 'f=', 'e=', 'd='], 'Recent with the new board');
+      await shows(recentIds, ['slow=', 'f=', 'e=', 'd=', 'c='], 'Recent with the new board on top');
       await ui('window.keeper.setLanguage("en")');
     }],
 
-    ['⌃1 to ⌃5 open Recent from the menu; ⌃2 goes back to the board before', async () => {
+    ['⌃1 to ⌃5 open Recent from the menu, and the order stays put', async () => {
       for (let n = 1; n <= 5; n += 1) assert.equal(menuItem(`Recent Board ${n}`).accelerator, `Ctrl+${n}`);
       menuItem('Recent Board 2').click();
-      await waitFor(() => shownBoard() === 'c=', 'board c');
-      await shows(recentIds, ['c=', 'slow=', 'f=', 'e=', 'd='], 'Recent after ⌃2');
-      menuItem('Recent Board 2').click();
+      await waitFor(() => shownBoard() === 'f=', 'board f');
+      await shows(recentIds, ['slow=', 'f=', 'e=', 'd=', 'c='], 'Recent after ⌃2');
+      menuItem('Recent Board 1').click();
       await waitFor(() => shownBoard() === 'slow=', 'board slow');
       menuItem('Recent Board 5').click();
-      await waitFor(() => shownBoard() === 'd=', 'board d');
+      await waitFor(() => shownBoard() === 'c=', 'board c');
+      await shows(recentIds, ['slow=', 'f=', 'e=', 'd=', 'c='], 'Recent after ⌃5');
       assert.equal(await ui('document.body.classList.contains("loading")'), false);
     }],
 
@@ -317,9 +318,10 @@ exports.tests = (temp) => {
       await ui(`document.querySelector('#rail .rail-board[data-id="${other}"]').click()`);
       await waitFor(() => shownBoard() === other, 'the board from the rail');
       assert.equal(await ui(`document.querySelector('#rail .rail-board[data-id="${other}"]').getAttribute('aria-current')`), 'true');
-      // ⌃2 still goes back to the board before, with the sidebar collapsed.
-      menuItem('Recent Board 2').click();
-      await waitFor(() => shownBoard() === rail[0].id, 'the board before, from ⌃2');
+      // ⌃1 still opens the first board, with the sidebar collapsed, and the rail keeps its order.
+      menuItem('Recent Board 1').click();
+      await waitFor(() => shownBoard() === rail[0].id, 'the first board, from ⌃1');
+      assert.deepEqual(await ui(`[...document.querySelectorAll('#rail .rail-board')].map((button) => button.dataset.id)`), rail.map((button) => button.id));
       assert.equal(keeper.getState().sidebarCollapsed, true);
       await ui('window.keeper.setSidebar({ collapsed: false })');
       await collapsed(false);

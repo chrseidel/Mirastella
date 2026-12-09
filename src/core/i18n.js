@@ -54,7 +54,7 @@ const STRINGS = {
     'password.hint.saved': 'It is filled in when Miro asks for it.',
     'password.hint.none': 'Save it here, and it is filled in when Miro asks.',
     'unlock.title': '“{title}” is protected',
-    'unlock.hint': 'Unlock it once and it stays open until you quit Boardkeeper.',
+    'unlock.hint': 'Unlock it once and it stays open until you quit Mirastella.',
     'unlock.save': 'Save password',
     'unlock.submit': 'Unlock',
     'unlock.checking': 'Checking…',
@@ -109,7 +109,7 @@ const STRINGS = {
     'import.detail': 'The import goes into a folder named “{folder}”. The Miro app is not changed.',
     'import.folder': 'Imported',
 
-    'start.failed': 'Boardkeeper cannot start',
+    'start.failed': 'Mirastella cannot start',
     'start.detail': 'Its library could not be read ({reason}). It was left as it is.',
     'start.unknownReason': 'an unexpected error',
 
@@ -206,7 +206,7 @@ const STRINGS = {
     'password.hint.saved': 'Es wird eingesetzt, wenn Miro danach fragt.',
     'password.hint.none': 'Hier gespeichert, wird es eingesetzt, wenn Miro danach fragt.',
     'unlock.title': '„{title}“ ist geschützt',
-    'unlock.hint': 'Einmal entsperren – bis zum Beenden von Boardkeeper bleibt das Board offen.',
+    'unlock.hint': 'Einmal entsperren – bis zum Beenden von Mirastella bleibt das Board offen.',
     'unlock.save': 'Passwort speichern',
     'unlock.submit': 'Entsperren',
     'unlock.checking': 'Wird geprüft …',
@@ -260,7 +260,7 @@ const STRINGS = {
     'import.detail': 'Der Import landet in einem Ordner namens „{folder}“. Die Miro-App wird nicht verändert.',
     'import.folder': 'Importiert',
 
-    'start.failed': 'Boardkeeper kann nicht starten',
+    'start.failed': 'Mirastella kann nicht starten',
     'start.detail': 'Die Bibliothek konnte nicht gelesen werden ({reason}). Sie wurde nicht verändert.',
     'start.unknownReason': 'unerwarteter Fehler',
 
