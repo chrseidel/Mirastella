@@ -3,7 +3,7 @@
 const { Menu } = require('electron');
 
 const MAC = process.platform === 'darwin';
-const APP_NAME = 'Mirastella'; // not `app.name`, which is the internal name in package.json
+const APP_NAME = 'Mirastella';
 
 const SEPARATOR = { type: 'separator' };
 

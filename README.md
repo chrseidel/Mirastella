@@ -15,7 +15,7 @@ Open it and drag Mirastella onto Applications.
 **Windows:** `Mirastella-<version>-x64-Setup.exe` (64-bit; it runs on Windows on ARM too). Run it;
 Mirastella installs for your user and appears in the Start menu. Because the installer is not
 signed, Windows SmartScreen says "Windows protected your PC": choose "More info", then "Run
-anyway". Data lives in `%APPDATA%\boardkeeper`; passwords are encrypted with your Windows login.
+anyway". Data lives in `%APPDATA%\mirastella`; passwords are encrypted with your Windows login.
 Shortcuts use Ctrl where the Mac uses ⌘.
 
 **Mac, first start:**
@@ -111,18 +111,18 @@ that workflow; the e2e tests run on macOS only.
 
 ## Where data lives
 
-Everything is in `~/Library/Application Support/boardkeeper/`:
+Everything is in `~/Library/Application Support/mirastella/` on a Mac and `%APPDATA%\mirastella\` on Windows:
 
 - `library.json`: folders, board titles, settings, and the share links and passwords, both
   encrypted.
-- `Partitions/boardkeeper/`: the Miro sign-in (cookies and site data). Chromium's cache and
+- `Partitions/mirastella/`: the Miro sign-in (cookies and site data). Chromium's cache and
   history in there can hold the share links of opened boards **in plain text**, as the URLs of
   the pages it loaded; only `library.json` encrypts them.
 - `library.json.damaged-<time>`: a library that could not be read is kept under this name and
   a new one is started. If the file cannot be read at all (its permissions, say), the app says
   so and quits, and leaves the file as it is.
 
-The encryption key is in the macOS Keychain, as `boardkeeper Safe Storage`. A copy of
+The encryption key is in the macOS Keychain, as `mirastella Safe Storage` (on Windows it is protected by your Windows login). A copy of
 `library.json` without that Keychain entry keeps its folders and titles, but its links and
 passwords cannot be decrypted.
 
@@ -139,12 +139,12 @@ This writes `dist/Mirastella-darwin-arm64/Mirastella.app` (Apple silicon only). 
 `/Applications` if you like. Quit the app before replacing it.
 
 The packaged app and `npm start` share the same data and Keychain entry, so run only one at a
-time. Both take the internal name `boardkeeper` from `package.json`; the app is called Mirastella only
-on screen and in the bundle's name. **Do not rename it or add a `productName`:** the app would then look for another data folder and another Keychain entry,
-and the saved library and passwords would seem to be gone.
+time. Both take the name `mirastella` from `package.json`. **Do not rename it or add a `productName`:**
+the app would then look for another data folder and another Keychain entry, and the saved
+library and passwords would seem to be gone.
 
 The first time the packaged app needs the key, macOS may ask whether it may use
-`boardkeeper Safe Storage`, because it is not the program that created the entry. It may ask
+`mirastella Safe Storage`, because it is not the program that created the entry. It may ask
 again after repackaging. Choose Always Allow. If you deny it, links and passwords cannot be
 read until you allow it.
 

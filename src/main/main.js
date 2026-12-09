@@ -875,7 +875,7 @@ function start() {
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => launch(app, () => createApp({
     userDataDir: app.getPath('userData'),
-    partition: 'persist:boardkeeper',
+    partition: 'persist:mirastella',
     officialSettings: path.join(app.getPath('appData'), 'RealtimeBoard', 'settings.json'),
   })));
 }
