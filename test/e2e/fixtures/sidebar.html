@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Sidebar Board - Miro</title>
+  </head>
+  <body>
+    <div data-testid="board-title">Sidebar Board</div>
+    <script>
+      // Stand-in for Miro's own sidebar, which appears a moment after the board. Closing it removes it.
+      window.timesClosed = 0;
+      window.showSidebar = () => {
+        if (document.querySelector('[data-testid="icon-button-close-sidebar"]')) return;
+        const button = document.createElement('button');
+        button.dataset.testid = 'icon-button-close-sidebar';
+        button.setAttribute('aria-label', 'Close sidebar');
+        button.addEventListener('click', () => {
+          window.timesClosed += 1;
+          button.remove();
+        });
+        document.body.append(button);
+      };
+      setTimeout(window.showSidebar, 300);
+    </script>
+  </body>
+</html>

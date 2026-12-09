@@ -1,4 +1,5 @@
-// Watches a Miro board's password prompt and fills it when the main process says so.
+// Watches a Miro board's password prompt and fills it when the main process says so. It also closes
+// Miro's own sidebar when a board opens.
 // Only in the top frame of https://miro.com. The page gets nothing: no contextBridge, no globals.
 // Nothing here logs; a failure only means the user types the password.
 const { ipcRenderer } = require('electron');
@@ -9,6 +10,9 @@ const SUBMIT_SELECTOR = testid('rtb-password-access-input__set-btn'); // a div, 
 const STATUS_SELECTOR = testid('rtb-password-access-input__status'); // a wrong password; the prompt stays
 const SPINNER_SELECTOR = testid('rtb-password-access-input__spinner'); // checking, in place of the submit control
 const READY_SELECTOR = `${testid('canvas-controls-wrapper')}, ${testid('board-title')}`; // absent on the prompt
+
+const CLOSE_SIDEBAR_SELECTOR = testid('icon-button-close-sidebar'); // Miro's own sidebar: Mirastella has its own
+const SIDEBAR_GRACE_MS = 10000; // how long after a board opens its sidebar may still appear and be closed
 
 // The board id of a path, decoded as the main process does, or null. Another address of the same
 // board (with or without the closing slash, say) is the same prompt.
@@ -28,6 +32,8 @@ function watch() {
   let prompted = false; // a prompt was reported, and the board has not opened since
   let check = null; // after a submit until its result is known: { spinner: seen yet }
   let open = false;
+  // Miro's sidebar is closed once per opened board, as it appears; one the user opens again stays.
+  let sidebar = { done: false, since: Date.now() };
   let filling = false; // our own submit of a saved password, which is no one's typing
 
   // Reports what has changed since the last look. A re-created input is the same prompt, and a
@@ -38,6 +44,7 @@ function watch() {
       board = now;
       prompted = false;
       check = null;
+      sidebar = { done: false, since: Date.now() };
     }
     const input = Boolean(find(INPUT_SELECTOR));
     const spinner = Boolean(find(SPINNER_SELECTOR));
@@ -55,9 +62,17 @@ function watch() {
     if (opened && !open) {
       prompted = false;
       check = null;
+      sidebar = { done: false, since: Date.now() };
       report('ready');
     }
     open = opened;
+    if (opened && !sidebar.done && Date.now() - sidebar.since < SIDEBAR_GRACE_MS) {
+      const close = find(CLOSE_SIDEBAR_SELECTOR);
+      if (close) {
+        sidebar.done = true;
+        close.click();
+      }
+    }
   }
 
   new MutationObserver(() => {

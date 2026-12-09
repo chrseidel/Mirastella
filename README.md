@@ -163,8 +163,9 @@ Password help finds Miro's prompt by these `data-testid` attributes, listed at t
 | `rtb-password-access-input__status` | The wrong-password message |
 | `rtb-password-access-input__spinner` | The check is running |
 | `canvas-controls-wrapper`, `board-title` | The board has opened |
+| `icon-button-close-sidebar` | Miro's own sidebar, which is closed once when a board opens (within 10 seconds); one you open again stays open |
 
-If Miro renames one, filling or the offer to save stops working, without an error message.
+If Miro renames one, filling or the offer to save stops working, or Miro's sidebar stays open, without an error message.
 Boards still open and you type the password yourself; Edit password and Copy still work.
 Inspect the prompt, update the selectors, and update the fake page in `test/e2e/fixtures/`.
 
