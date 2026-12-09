@@ -227,10 +227,11 @@ exports.tests = (temp) => {
         await page.debugger.sendCommand('Page.bringToFront');
         page.focus();
         await waitFor(() => inPage(page, 'document.visibilityState === "visible" && document.hasFocus()'), 'a page in front');
-        for (const modifiers of [[], ['alt']]) {
-          page.sendInputEvent({ type: 'keyDown', keyCode: '[', modifiers });
-          page.sendInputEvent({ type: 'char', keyCode: '[', modifiers });
-          page.sendInputEvent({ type: 'keyUp', keyCode: '[', modifiers });
+        // Through the debugger: `sendInputEvent` needs the OS focus, which a hidden window may not get.
+        for (const modifiers of [0, 1]) { // 1 is Alt
+          const sent = { key: '[', code: 'BracketLeft', windowsVirtualKeyCode: 219, modifiers };
+          await page.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', text: '[', ...sent });
+          await page.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...sent });
         }
         await waitFor(async () => (await inPage(page, 'keys')).length === 2, 'the keys in the page')
           .catch(async (error) => { throw new Error(`${error.message}: ${JSON.stringify(await inPage(page, 'keys'))}`); });
@@ -239,6 +240,7 @@ exports.tests = (temp) => {
       }
       assert.deepEqual(await inPage(page, 'keys'), ['[', '[+alt']);
       assert.equal(keeper.getState().sidebarCollapsed, false);
+      // The debugger's keys pass `before-input-event` by, so a hook there is ruled out here.
       for (const view of keeper.views()) assert.equal(view.webContents.listenerCount('before-input-event'), 0);
       const shortcuts = allItems().filter((item) => item.accelerator).map((item) => item.accelerator);
       assert.ok(shortcuts.length >= 10);
