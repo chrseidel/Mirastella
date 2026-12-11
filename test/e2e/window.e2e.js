@@ -104,11 +104,28 @@ exports.tests = (temp) => {
       assert.equal(popups().length, 0);
     }],
 
-    ['other https popups open, sharing the session; the rest do not', async () => {
-      await page('window.open("http://example.com/"); window.open("about:blank"); null');
-      await new Promise((resolve) => setTimeout(resolve, 200));
+    ['a link on a board opens in the default browser, not in the app', async () => {
+      await page(`window.open("https://example.com/a"); window.open("http://example.com/b", "_blank", "noopener,noreferrer");
+        window.open("mailto:someone@example.com"); null`);
+      await page(`const link = Object.assign(document.createElement("a"), { href: "https://example.com/c", target: "_blank" });
+        document.body.append(link); link.click(); link.remove(); null`);
+      await waitFor(() => keeper.browsed.length === 4, 'four links in the browser');
+      assert.deepEqual([...keeper.browsed].sort(),
+        ['http://example.com/b', 'https://example.com/a', 'https://example.com/c', 'mailto:someone@example.com']);
       assert.equal(popups().length, 0);
-      await page('window.open("https://login.example.com/"); null');
+    }],
+
+    ['nothing else reaches the system', async () => {
+      const before = keeper.browsed.length;
+      await page('window.open("about:blank"); window.open("file:///etc/hosts"); window.open("vscode://x"); null');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(keeper.browsed.length, before);
+      assert.equal(popups().length, 0);
+    }],
+
+    ['sized popups, as sign-in uses them, open in the app and share the session', async () => {
+      const before = keeper.browsed.length;
+      await page('window.open("https://login.example.com/", "signin", "width=500,height=600"); null');
       const popup = await waitFor(() => popups()[0], 'a popup');
       await waitFor(() => popup.webContents.getTitle() === 'Elsewhere', 'the popup page');
       assert.equal(popup.webContents.session, keeper.view.webContents.session);
@@ -116,6 +133,7 @@ exports.tests = (temp) => {
       assert.equal(popup.webContents.getLastWebPreferences().nodeIntegration, false);
       await inPage(popup.webContents, 'window.open("https://miro.com/app/board/q=/"); null');
       await settled('https://miro.com/app/board/q=/');
+      assert.equal(keeper.browsed.length, before);
       popup.destroy();
     }],
 

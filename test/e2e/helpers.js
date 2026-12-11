@@ -39,6 +39,7 @@ async function startApp(userDataDir, {
   safeStorage.available = encryption;
   // A stand-in for the native confirmation, which would show on screen.
   const native = { answer, asked: [] };
+  const browsed = []; // what was handed to the default browser, which stays closed
   const keeper = createApp({
     userDataDir,
     partition: `e2e-${++partitions}`, // no `persist:` prefix, so it lives in memory
@@ -47,6 +48,7 @@ async function startApp(userDataDir, {
     officialSettings,
     locale,
     unlockTimeout,
+    openExternal: async (url) => { browsed.push(url); },
     confirm: async (question) => {
       native.asked.push(question);
       return native.answer;
@@ -68,7 +70,7 @@ async function startApp(userDataDir, {
   // `view` is a getter for the shown view, so the app object itself is handed on.
   const shown = () => keeper.view?.webContents;
   await waitFor(() => shown() && shown().getURL() !== '' && !shown().isLoading(), 'the first page');
-  return Object.assign(keeper, { safeStorage, native });
+  return Object.assign(keeper, { safeStorage, native, browsed });
 }
 
 async function waitFor(check, what, ms = 5000) {

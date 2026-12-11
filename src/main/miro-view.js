@@ -8,6 +8,8 @@ const WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration
 // Only the views get the prompt preload; it acts in their top frame on https://miro.com alone.
 const VIEW_PREFERENCES = { ...WEB_PREFERENCES, preload: path.join(__dirname, '../preload/miro.js') };
 const ABORTED = -3; // net::ERR_ABORTED: a newer navigation took over, nothing failed
+// All that a link may hand to the system: never files or other apps' own schemes.
+const BROWSER_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
 const isHttps = (url) => URL.parse(url)?.protocol === 'https:';
 // `isMiroOrigin` also accepts blob:https://miro.com URLs, hence the protocol check.
@@ -27,9 +29,12 @@ function miroSession({ partition, handleHttps }) {
 // `onPage(url, title)` reports what the view shows; the title is null until the page sets one.
 // `onBroken()` reports a crashed renderer or a failed load: the view is no use any more.
 // `onLoading(busy)` reports when the page (its main frame) starts and stops loading.
+// `openExternal(url)` opens a link in the default browser.
 // Returns the view and `release()`, which removes the listeners and closes the page.
 // `offscreen` is for `npm run shots` only.
-function createMiroView({ session: ses, show, onPage, onBroken, onLoading = () => {}, offscreen = false }) {
+function createMiroView({
+  session: ses, show, onPage, onBroken, openExternal, onLoading = () => {}, offscreen = false,
+}) {
   const view = new WebContentsView({ webPreferences: { ...VIEW_PREFERENCES, session: ses, offscreen } });
   const contents = view.webContents;
   const listeners = [];
@@ -45,13 +50,19 @@ function createMiroView({ session: ses, show, onPage, onBroken, onLoading = () =
     };
     target.on('will-navigate', httpsOnly);
     target.on('will-redirect', httpsOnly);
-    target.setWindowOpenHandler(({ url }) => {
+    target.setWindowOpenHandler(({ url, disposition }) => {
       if (parseBoardUrl(url)) {
         if (!contents.isDestroyed()) contents.loadURL(url).catch(() => {}); // the rejection names the URL
         return { action: 'deny' };
       }
-      if (!isHttps(url)) return { action: 'deny' };
-      return { action: 'allow', overrideBrowserWindowOptions: { show, webPreferences: WEB_PREFERENCES } };
+      // Sign-in opens a sized window ('new-window'), which needs this app's session, as do Miro's
+      // own pages. Anything else is a link, and goes to the browser.
+      if (isHttps(url) && (disposition === 'new-window' || isMiroOrigin(url))) {
+        return { action: 'allow', overrideBrowserWindowOptions: { show, webPreferences: WEB_PREFERENCES } };
+      }
+      // The rejection names the URL, so it is dropped.
+      if (BROWSER_PROTOCOLS.has(URL.parse(url)?.protocol)) openExternal(url).catch(() => {});
+      return { action: 'deny' };
     });
     target.on('did-create-window', (popup) => guard(popup.webContents));
   }

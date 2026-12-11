@@ -25,7 +25,7 @@ exports.tests = (temp) => {
       keeper = await startApp(path.join(temp, 'lifecycle'));
       const app = fakeApp();
       assert.equal(launch(app, () => keeper), keeper);
-      await inPage(keeper.view.webContents, 'window.open("https://login.example.com/"); null');
+      await inPage(keeper.view.webContents, 'window.open("https://login.example.com/", "signin", "width=500,height=600"); null');
       const popup = await waitFor(() => BrowserWindow.getAllWindows().find((win) => win !== keeper.win), 'a popup');
       await close(keeper);
       assert.equal(app.quits, 1);

@@ -64,11 +64,12 @@ function readSettings(file) {
   }
 }
 
-// Call once Electron is ready. The e2e tests replace `confirm`, which is native.
+// Call once Electron is ready. The e2e tests replace `confirm` and `openExternal`, which are native.
 // `offscreen` renders the pages without a window on screen, so that `npm run shots` can capture them.
 function createApp({
   userDataDir, partition, handleHttps, show = true, safeStorage = systemSafeStorage,
   confirm, officialSettings, locale = app.getLocale(), offscreen = false, unlockTimeout = UNLOCK_TIMEOUT_MS,
+  openExternal = (url) => shell.openExternal(url),
 }) {
   const file = path.join(userDataDir, 'library.json');
   const state = store.load(file, locale);
@@ -149,6 +150,7 @@ function createApp({
   function createView() {
     const { view, release } = createMiroView({
       session: ses,
+      openExternal,
       show,
       offscreen,
       onPage: (url, title) => pageChanged(view, url, title),

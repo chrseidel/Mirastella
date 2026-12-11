@@ -89,6 +89,8 @@ that workflow; the e2e tests run on macOS only.
 
   Every shortcut needs ⌘ or ⌃, apart from those in the sidebar, so typing in a Miro board is never
   taken. Recent uses ⌃1–⌃5, not ⌥1–⌥5, because ⌥5 and ⌥6 type brackets on a German keyboard.
+- **Links:** a link on a board opens in your default browser (web and mail links only). A link to
+  another board opens in Mirastella, and sign-in windows stay in the app.
 - **Loaded boards:** up to 5 pages (boards, and Miro home) stay loaded, so switching back is
   immediate. The least recently shown one is closed first.
 - **Passwords:** a board counts as protected once Miro has asked for its password or one is
