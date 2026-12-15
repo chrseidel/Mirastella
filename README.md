@@ -55,6 +55,9 @@ that workflow; the e2e tests run on macOS only.
   - **Width:** a tenth of the window, at least 232 px and at most 320 px. Drag the edge to change
     it; the width is kept. ⇧⌘B (or `[` while the sidebar has the focus) collapses it to a 52 px
     rail with search and the Recent boards as initials.
+  - **Open by link:** the "Open board" button beside the sidebar toggle (an icon on the rail) shows a field
+    under the top bar. A board link on the clipboard is filled in and selected; Enter opens the
+    board, and a new one goes to the Inbox. Esc or the button again closes the field.
   - **Organise:** hover a row or give it the focus for its ⋯ menu (also right-click or ⇧F10):
     Rename (folders only, F2), New folder inside, Move to…, Set password, Delete (⌫). Boards take
     their name from Miro, so they have no Rename. The + beside "All boards" offers "New folder" and

@@ -40,7 +40,7 @@ exports.tests = (temp) => {
   }
 
   // Every control and text in the top 52 px, with its box.
-  const topRow = () => ui(`[...document.querySelectorAll('button, input, #breadcrumb, #status, .sidebar-title')]
+  const topRow = () => ui(`[...document.querySelectorAll('button, input, #breadcrumb, #status')]
     .map((element) => ({ name: element.id || element.className, ...element.getBoundingClientRect().toJSON() }))
     .filter((box) => box.width > 0 && box.height > 0 && box.top < ${TOP})`);
   async function clearOfLights(what) {

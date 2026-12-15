@@ -488,6 +488,63 @@ toggleButton.addEventListener('click', () => {
   window.keeper.setSidebar({ collapsed: !state?.sidebarCollapsed });
 });
 
+// The link button: a field under the top bar, filled with the board link on the clipboard, if any.
+// Enter opens the board (a new one goes to the Inbox), Esc or the button again closes the field.
+const linkButton = document.querySelector('#open-link');
+const linkRow = document.querySelector('#open-link-row');
+const linkInput = document.querySelector('#open-link-input');
+const linkHint = document.querySelector('#open-link-hint');
+
+function clearLinkRefusal() {
+  linkInput.removeAttribute('aria-invalid');
+  linkHint.textContent = '';
+}
+
+function closeLinkField(focusButton) {
+  linkRow.hidden = true;
+  linkInput.value = '';
+  clearLinkRefusal();
+  if (focusButton) linkButton.focus();
+}
+
+async function showLinkField() {
+  clearLinkRefusal();
+  linkInput.value = '';
+  linkRow.hidden = false;
+  // Collapsed, the field has no room: the sidebar opens for it.
+  if (state?.sidebarCollapsed) window.keeper.setSidebar({ collapsed: false });
+  linkInput.focus();
+  const copied = await window.keeper.clipboardLink().catch(() => null);
+  if (copied && !linkInput.value && !linkRow.hidden) linkInput.value = copied;
+  linkInput.focus();
+  linkInput.select();
+}
+
+linkButton.addEventListener('click', () => (linkRow.hidden ? showLinkField() : closeLinkField(true)));
+document.querySelector('#rail-open-link').addEventListener('click', showLinkField);
+linkInput.addEventListener('input', clearLinkRefusal);
+linkInput.addEventListener('keydown', async (event) => {
+  if (event.isComposing) return; // Enter ends the composition, not the field
+  if (event.key === 'Escape') {
+    event.preventDefault(); // taken: an open card stays
+    event.stopPropagation();
+    closeLinkField(true);
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const value = linkInput.value.trim();
+    if (!value) return;
+    let opened = false;
+    try {
+      opened = await window.keeper.addBoard(value, 'inbox');
+    } catch {
+      // Refused, as for no link: the field stays and can be changed.
+    }
+    if (opened) return closeLinkField(false);
+    linkInput.setAttribute('aria-invalid', 'true');
+    linkHint.textContent = t('add.invalid');
+  }
+});
+
 // The shown board's signal in the top bar, and the loading bar along its lower edge.
 function showBoardState() {
   const known = Object.hasOwn(state.boards, activeBoardId);

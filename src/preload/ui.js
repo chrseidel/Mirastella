@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('keeper', {
   openBoard: call('openBoard'),
   openLink: call('openLink'),
   addBoard: call('addBoard'),
+  clipboardLink: call('clipboardLink'),
   home: call('home'),
   back: call('back'),
   forward: call('forward'),

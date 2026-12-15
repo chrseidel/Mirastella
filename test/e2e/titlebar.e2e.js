@@ -40,7 +40,7 @@ exports.tests = (temp) => {
   }
 
   // What is on screen in the top row: every control and text, with its box.
-  const topRow = () => ui(`[...document.querySelectorAll('button, input, #breadcrumb, #status, #save-offer > span, .sidebar-title')]
+  const topRow = () => ui(`[...document.querySelectorAll('button, input, #breadcrumb, #status, #save-offer > span')]
     .map((element) => ({ name: element.id || element.textContent, ...element.getBoundingClientRect().toJSON() }))
     .filter((box) => box.width > 0 && box.height > 0 && box.top < ${TOP})`);
 
@@ -93,15 +93,15 @@ exports.tests = (temp) => {
       const [back, forward, toggle] = [await box('back'), await box('forward'), await box('toggle-sidebar')];
       assert.ok(toggle.right <= 280 && toggle.right >= 280 - 12, 'the toggle at the right end');
       assert.ok(back.left >= 280 && back.left <= 280 + 16 && back.right <= forward.left, 'the arrows first, in this order');
-      assert.equal(await ui('document.querySelector(".sidebar-title").textContent'), 'Boards');
+      assert.equal(await ui('document.querySelector("#open-link").textContent'), 'Open board', 'the button says what it does');
       // Miro home: no breadcrumb.
-      assert.deepEqual(await clean(LIGHTS, 'open'), ['Boards', 'toggle-sidebar', 'back', 'forward', 'copy-invite', 'edit-password']);
+      assert.deepEqual(await clean(LIGHTS, 'open'), ['open-link', 'toggle-sidebar', 'back', 'forward', 'copy-invite', 'edit-password']);
     }],
 
     ['only empty space and text drag the window; every control does not', async () => {
       assert.equal(await region('aside .titlebar'), 'drag');
       assert.equal(await region('header'), 'drag');
-      for (const selector of ['#back', '#forward', '#toggle-sidebar', '#copy-invite', '#edit-password',
+      for (const selector of ['#back', '#forward', '#toggle-sidebar', '#open-link', '#rail-open-link', '#copy-invite', '#edit-password',
         '#save-offer-save', '#save-offer-dismiss', '#search', '#add', '#resizer', '#status']) {
         assert.equal(await region(selector), 'no-drag', selector);
       }

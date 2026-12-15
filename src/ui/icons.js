@@ -28,6 +28,10 @@ const ICON_PARTS = {
     ['circle', { cx: 12.5, cy: 8, r: 0.6, fill: 'currentColor' }],
   ],
   plus: [['path', { d: 'M8 3v10M3 8h10' }]],
+  link: [
+    ['path', { d: 'M6.75 9.25a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-.75.75' }],
+    ['path', { d: 'M9.25 6.75a2.5 2.5 0 0 0-3.5 0l-2.5 2.5a2.5 2.5 0 0 0 3.5 3.5l.75-.75' }],
+  ],
   theme: [
     ['circle', { cx: 8, cy: 8, r: 5.5 }],
     ['path', { d: 'M8 2.5a5.5 5.5 0 0 1 0 11z', fill: 'currentColor' }],

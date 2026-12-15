@@ -11,15 +11,21 @@
     <aside>
       <!-- Open, the traffic lights lie over the left end of this row; collapsed, it is the top of the rail. -->
       <div class="titlebar">
-        <span class="sidebar-title" data-i18n="sidebar.title"></span>
+        <button id="open-link" class="open-link-button" type="button" data-i18n-title="openLink.title" data-i18n-aria-label="openLink.title" aria-controls="open-link-row"><span data-icon="link"></span><span class="open-link-label" data-i18n="openLink.label"></span></button>
         <button id="toggle-sidebar" class="icon-button" type="button" data-icon="sidebar" data-i18n-title="nav.sidebar.title" data-i18n-aria-label="nav.sidebar"></button>
       </div>
+      <!-- The field of the link button; collapsed, the rail's button opens the sidebar for it. -->
+      <form id="open-link-row" class="open-link-row" hidden>
+        <input id="open-link-input" type="text" data-i18n-placeholder="add.placeholder" data-i18n-aria-label="openLink.title" spellcheck="false" autocomplete="off" aria-describedby="open-link-hint">
+        <div id="open-link-hint" role="status"></div>
+      </form>
       <div class="search">
         <span class="search-icon" data-icon="search"></span>
         <input id="search" type="search" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" spellcheck="false" autocomplete="off" aria-controls="tree">
         <kbd id="search-hint" data-i18n="search.shortcut"></kbd>
       </div>
       <!-- Collapsed, the rail keeps the search and the boards in memory as initials. -->
+      <button id="rail-open-link" class="icon-button" type="button" data-icon="link" data-i18n-title="openLink.title" data-i18n-aria-label="openLink.title"></button>
       <button id="rail-search" class="icon-button" type="button" data-icon="search" data-i18n-title="search.label" data-i18n-aria-label="search.label"></button>
       <nav id="rail" data-i18n-aria-label="tree.recent"></nav>
       <div class="tree-area">

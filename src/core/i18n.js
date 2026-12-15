@@ -6,9 +6,10 @@ const STRINGS = {
     'nav.forward': 'Forward',
     'nav.forward.title': 'Forward (⌥⌘→)',
     'nav.sidebar': 'Toggle Sidebar',
+    'openLink.title': 'Open board by link',
+    'openLink.label': 'Open board',
     'nav.sidebar.title': 'Toggle Sidebar (⇧⌘B)',
 
-    'sidebar.title': 'Boards',
     'search.placeholder': 'Search',
     'search.label': 'Search boards',
     'search.shortcut': '⌘K',
@@ -163,9 +164,10 @@ const STRINGS = {
     'nav.forward': 'Vorwärts',
     'nav.forward.title': 'Vorwärts (⌥⌘→)',
     'nav.sidebar': 'Seitenleiste ein-/ausblenden',
+    'openLink.title': 'Board per Link öffnen',
+    'openLink.label': 'Board öffnen',
     'nav.sidebar.title': 'Seitenleiste ein-/ausblenden (⇧⌘B)',
 
-    'sidebar.title': 'Boards',
     'search.placeholder': 'Suchen',
     'search.label': 'Boards suchen',
     'search.shortcut': '⌘K',

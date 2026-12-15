@@ -661,6 +661,13 @@ function createApp({
     return true;
   }
 
+  // The board link on the clipboard, for the link field to start with; null when there is none.
+  // Only the first word counts, as for `openLink`.
+  async function clipboardLink() {
+    const [first] = (await clipboard.readText()).trim().split(/\s+/);
+    return parseBoardUrl(first) ? new URL(first).href : null;
+  }
+
   // Shows the Miro home page at once; the returned promise settles once a new one has loaded.
   async function home() {
     request += 1;
@@ -788,6 +795,7 @@ function createApp({
     openBoard,
     openLink,
     addBoard,
+    clipboardLink,
     home,
     back,
     forward,
