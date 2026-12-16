@@ -67,4 +67,4 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" files/*.dmg files/*.exe --repo "${{ github.repository }}" --title "Mirastella ${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" files/*.dmg files/*.exe --repo "${{ github.repository }}" --title "Mirastella ${{ github.ref_name }}" --notes "macOS or Windows blocks the first start? See [First start](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#first-start)." --generate-notes

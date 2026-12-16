@@ -13,16 +13,47 @@ Download a file from the latest release on the repository's Releases page.
 Open it and drag Mirastella onto Applications.
 
 **Windows:** `Mirastella-<version>-x64-Setup.exe` (64-bit; it runs on Windows on ARM too). Run it;
-Mirastella installs for your user and appears in the Start menu. Because the installer is not
-signed, Windows SmartScreen says "Windows protected your PC": choose "More info", then "Run
-anyway". Data lives in `%APPDATA%\mirastella`; passwords are encrypted with your Windows login.
-Shortcuts use Ctrl where the Mac uses ⌘.
+Mirastella installs for your user, without admin rights, and appears in the Start menu. Data lives
+in `%APPDATA%\mirastella`; passwords are encrypted with your Windows login. Shortcuts use Ctrl
+where the Mac uses ⌘.
 
-**Mac, first start:**
+## First start
 
-The app is not signed or notarized, so macOS blocks the first start. Open it once with a
-right-click on Mirastella, then Open. If macOS still refuses (macOS 15 and later), open System
-Settings, Privacy & Security, scroll down and choose "Open Anyway" beside Mirastella.
+Mirastella is not signed with a developer certificate, so macOS and Windows warn you before it
+runs. The steps below get past that warning. Follow them only for a file you downloaded from this
+repository's Releases page. You need to repeat them after installing a new version.
+
+### Mac
+
+macOS says "Mirastella Not Opened", "Apple could not verify…" or that the app "is damaged and
+should be moved to the Trash".
+
+First drag Mirastella from the disk image onto Applications. Then open the Terminal app
+(press ⌘Space, type `Terminal`, press Enter), paste this line and press Enter:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Mirastella.app
+```
+
+It prints nothing when it works. Now start Mirastella as usual. The command removes the
+"downloaded from the internet" mark from Mirastella only; it changes no setting of your Mac.
+
+Without the Terminal: try to open Mirastella once and close the warning (do not move it to the
+Trash). Then open System Settings, Privacy & Security, scroll down and choose "Open Anyway" beside
+Mirastella. This does not help if macOS says the app is damaged; use the command above.
+
+### Windows
+
+- **The browser holds the download back:** in the list of downloads, open the menu beside the file
+  and choose "Keep" (Edge may then ask again under "Show more": "Keep anyway").
+- **"Windows protected your PC" (SmartScreen):** choose "More info", then "Run anyway".
+- **No "Run anyway" button:** right-click the Setup file, choose Properties, tick "Unblock" at the
+  bottom, choose OK and run it again.
+- **"This app can't run on your PC":** check the file's size. If it is much smaller than on the
+  Releases page (0 bytes, say), the download did not finish; download it again.
+
+On a company computer, or with Windows 11's Smart App Control switched on, an unsigned app may be
+blocked without any way past it for a single file. Ask your IT department.
 
 ## Start from source
 
