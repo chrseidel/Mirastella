@@ -851,11 +851,14 @@ function createApp({
   };
 }
 
-// Makes the app with `create` and ties `electronApp`'s life to its window: closing it quits, even
-// while a popup is open. If it cannot be made (an unreadable library, say), `showError` says so and
-// the app quits; nothing has been written. Returns the app, or null.
+// Makes the app with `create` and ties `electronApp`'s life to its window. Closing the window does not
+// end the app: on a Mac it hides the window, which the Dock icon shows again; on Windows it minimizes
+// it, so that its taskbar button stays. Sign-in popups close with it. Only quitting (⌘Q, the
+// Quit item, the end of the Windows session) closes the window for good, and destroying it quits.
+// If the app cannot be made (an unreadable library, say), `showError` says so and the app quits;
+// nothing has been written. Returns the app, or null.
 // The library may be what cannot be read, so the message follows the system language.
-function launch(electronApp, create, showError = dialog.showErrorBox, locale = app.getLocale()) {
+function launch(electronApp, create, showError = dialog.showErrorBox, locale = app.getLocale(), platform = process.platform) {
   let keeper;
   try {
     keeper = create();
@@ -868,12 +871,36 @@ function launch(electronApp, create, showError = dialog.showErrorBox, locale = a
     return null;
   }
   const { win } = keeper;
+  let quitting = false;
+  const quit = () => { quitting = true; };
+  electronApp.on('before-quit', quit);
+  win.on('session-end', quit); // Windows: logging off or shutting down must not be held up
+
+  const putAway = () => {
+    if (win.isDestroyed()) return;
+    if (platform === 'darwin') win.hide();
+    else win.minimize();
+  };
+  win.on('close', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    for (const other of BrowserWindow.getAllWindows()) if (other !== win) other.close();
+    // A window hidden in full screen would leave its black Space behind.
+    if (win.isFullScreen()) {
+      win.once('leave-full-screen', putAway);
+      win.setFullScreen(false);
+    } else putAway();
+  });
   win.on('closed', () => electronApp.quit());
-  electronApp.on('second-instance', () => {
+
+  const reveal = () => {
     if (win.isDestroyed()) return;
     if (win.isMinimized()) win.restore();
+    win.show();
     win.focus();
-  });
+  };
+  electronApp.on('second-instance', reveal);
+  electronApp.on('activate', reveal); // the Dock icon
   return keeper;
 }
 

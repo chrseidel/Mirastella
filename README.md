@@ -125,6 +125,11 @@ that workflow; the e2e tests run on macOS only.
   taken. Recent uses ⌃1–⌃5, not ⌥1–⌥5, because ⌥5 and ⌥6 type brackets on a German keyboard.
 - **Links:** a link on a board opens in your default browser (web and mail links only). A link to
   another board opens in Mirastella, and sign-in windows stay in the app.
+- **Closing the window:** it does not quit the app. On a Mac the window hides and the app stays in
+  the Dock; click the Dock icon to bring it back. On Windows the window minimizes and stays in
+  the taskbar. Loaded boards stay loaded and a sign-in window closes with the main window. To quit,
+  use ⌘Q on a Mac or File > Quit (Ctrl+Q) on Windows. Logging off or shutting down Windows quits
+  the app as well. ⌘W closes the window in the same way.
 - **Loaded boards:** up to 5 pages (boards, and Miro home) stay loaded, so switching back is
   immediate. The least recently shown one is closed first.
 - **Passwords:** a board counts as protected once Miro has asked for its password or one is

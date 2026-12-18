@@ -31,7 +31,8 @@ function setApplicationMenu(t, choices, actions) {
     ],
   } : {
     label: t('menu.file'),
-    submenu: [role('quit', 'menu.quit')],
+    // Closing the window no longer ends the app, so Windows needs a key for quitting.
+    submenu: [{ ...role('quit', 'menu.quit'), accelerator: 'Ctrl+Q' }],
   };
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -98,7 +99,7 @@ function setApplicationMenu(t, choices, actions) {
       role: 'windowMenu',
       label: t('menu.window'),
       submenu: MAC
-        ? [role('minimize', 'menu.minimize'), role('zoom', 'menu.zoom'), SEPARATOR, role('front', 'menu.front')]
+        ? [role('minimize', 'menu.minimize'), role('zoom', 'menu.zoom'), role('close', 'menu.close'), SEPARATOR, role('front', 'menu.front')]
         : [role('minimize', 'menu.minimizeWindow'), role('close', 'menu.close')],
     },
   ]));
