@@ -139,6 +139,11 @@ that workflow; the e2e tests run on macOS only.
   - **No saved password:** a card takes the place of Miro's prompt, in the board area: type the
     password and press Enter. "Save password" is ticked by default; the password is saved only
     once the board has opened. A wrong one gives a red frame and "Wrong password".
+  - **Signed out of Miro:** when a board without a saved password asks for one, the app checks
+    whether Miro still has you signed in. If not, the card offers "Sign in" instead: Miro's sign-in
+    page opens, and afterwards you are back at the board and the loaded boards are loaded again.
+    "Enter the password instead" brings the password card. If the check gets no answer, the password
+    card shows as usual.
   - **Fallback:** if Miro neither opens the board nor answers within 15 seconds, the card gives way
     to Miro's own prompt. "Show Miro's prompt" and Esc do the same at once. A password typed there
     is offered for saving in the top bar once the board opens.

@@ -3,9 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  app, BrowserWindow, clipboard, dialog, nativeTheme, safeStorage: systemSafeStorage, shell,
+  app, BrowserWindow, clipboard, dialog, nativeTheme, net, safeStorage: systemSafeStorage, shell,
 } = require('electron');
-const { parseBoardUrl, boardUrl, cleanTitle } = require('../core/urls');
+const { parseBoardUrl, boardUrl, cleanTitle, isMiroOrigin } = require('../core/urls');
 const {
   MIN_SIDEBAR, MAX_SIDEBAR, recordBoard, revealBoard, addFolder, setSidebar, setLanguage, setTheme,
 } = require('../core/library');
@@ -22,6 +22,10 @@ const { setApplicationMenu } = require('./menu');
 const { isSquirrelEvent } = require('./squirrel');
 
 const HOME = 'https://miro.com/app/';
+const LOGIN = 'https://miro.com/login/';
+// Where Miro sends a guest who asks for its app.
+const GUEST_PATHS = /^\/(signup|login)(\/|$)/;
+const SIGN_IN_CHECK_MS = 5000;
 const HOME_KEY = Symbol('Miro home'); // the pool's key for every page that is no board
 const MAX_LOADED = 5; // boards; Miro home is kept besides them
 const HEADER_HEIGHT = 52; // --top-height in src/ui/tokens.css: the top bar, which stands in for the title bar
@@ -91,6 +95,10 @@ function createApp({
   let sealing = Promise.resolve();
   let fullScreen = false; // then there are no traffic lights
   const history = createHistory();
+  const guestBoards = new Set(); // boards that asked for a password while Miro had the user signed out
+  const asGuest = new Set(); // of those, the ones to be opened with the password all the same
+  // After "Sign in": `{view, boardId, turn, checking, again}` until Miro has the user signed in.
+  let signingIn = null;
   nativeTheme.themeSource = state.theme; // the Miro pages follow it too
 
   const win = new BrowserWindow({
@@ -210,12 +218,111 @@ function createApp({
     const entry = view && prompts.get(view);
     if (card !== null || !entry || boardId === null || pool.keyOf(view) !== boardId) return;
     if (declined === boardId || unlocked.has(boardId) || !Object.hasOwn(state.boards, boardId)) return;
+    if (guestBoards.has(boardId)) return offerSignIn(boardId);
     const board = state.boards[boardId];
     if (!asked && (!board.protected || board.secret || entry.opened === boardId)) return;
     unlock = { view, password: null, save: false, timer: null };
     // Back while Miro checks a password: the card waits for that answer and takes no new one.
     setCard({ type: 'unlock', boardId, status: entry.checking === boardId ? 'checking' : 'ready' });
     win.webContents.focus(); // the page may have had the keys
+  }
+
+  function offerSignIn(boardId) {
+    setCard({ type: 'signin', boardId });
+    win.webContents.focus(); // the page may have had the keys
+  }
+
+  // True when Miro treats the user as a guest, false when signed in, null when it cannot be told.
+  // Redirects are looked at one by one: Electron's `fetch` does not say where it ended up.
+  function isSignedOut() {
+    return new Promise((resolve) => {
+      const request = net.request({ url: HOME, session: ses, useSessionCookies: true, redirect: 'manual' });
+      const answer = (value) => {
+        clearTimeout(timer);
+        resolve(value);
+        request.abort();
+      };
+      const timer = setTimeout(() => answer(null), SIGN_IN_CHECK_MS);
+      request.on('redirect', (_status, _method, url) => {
+        const to = URL.parse(url);
+        if (to && isMiroOrigin(url) && GUEST_PATHS.test(to.pathname)) answer(true);
+        else request.followRedirect();
+      });
+      request.on('response', (response) => answer(response.statusCode === 200 ? false : null));
+      request.on('error', () => answer(null));
+      request.end();
+    });
+  }
+
+  // The board of `view` asks for a password: a guest may only have to sign in, not know it.
+  async function checkSignIn(view, boardId) {
+    if (asGuest.has(boardId) || (await isSignedOut()) !== true) return;
+    if (prompts.get(view)?.prompted !== boardId || !Object.hasOwn(state.boards, boardId)) return;
+    guestBoards.add(boardId);
+    // The prompt does not mean that the board has a password: asked again once signed in, it does.
+    if (!state.boards[boardId].secret && state.boards[boardId].protected) {
+      state.boards[boardId].protected = false;
+      commit();
+    }
+    if (view !== pool.shown || activeBoardId !== boardId || declined === boardId) return;
+    // A password already on its way is left to Miro's answer.
+    if (card !== null && !(unlocking(view, boardId) && card.status === 'ready')) return;
+    offerSignIn(boardId);
+    notify();
+  }
+
+  // From the sign-in card: Miro's sign-in page, in the view of Miro home.
+  function signIn(boardId) {
+    if (card?.type !== 'signin' || card.boardId !== boardId) return false;
+    setCard(null);
+    request += 1;
+    pasted = null;
+    const { view } = showKey(HOME_KEY);
+    signingIn = { view, boardId, turn: request, checking: false, again: false };
+    view.webContents.focus();
+    load(view, LOGIN);
+    return true;
+  }
+
+  // From the sign-in card: the password card after all.
+  function skipSignIn(boardId) {
+    if (card?.type !== 'signin' || card.boardId !== boardId) return false;
+    guestBoards.delete(boardId);
+    asGuest.add(boardId);
+    setCard(null);
+    offerUnlock(true);
+    notify();
+    return true;
+  }
+
+  // Each page of the sign-in view may be the one after signing in.
+  async function resumeAfterSignIn() {
+    const pending = signingIn;
+    if (pending.checking) {
+      pending.again = true;
+      return;
+    }
+    pending.checking = true;
+    let out;
+    do {
+      pending.again = false;
+      out = await isSignedOut();
+    } while (out !== false && pending.again && signingIn === pending);
+    pending.checking = false;
+    if (out !== false || signingIn !== pending || win.isDestroyed()) return;
+    signingIn = null;
+    guestBoards.clear();
+    asGuest.clear();
+    // The loaded boards were loaded as a guest.
+    for (const view of pool.all()) {
+      if (typeof pool.keyOf(view) !== 'string') continue;
+      Object.assign(prompts.get(view), {
+        flow: createPromptFlow(), offer: null, message: null, prompted: null, opened: null, fromCard: null, checking: null,
+      });
+      view.webContents.reload();
+    }
+    // Back to the board, unless something else has been asked for meanwhile.
+    if (request === pending.turn) await openBoard(pending.boardId);
   }
 
   function setUnlockStatus(status) {
@@ -247,8 +354,8 @@ function createApp({
 
   // The card gives way to Miro's own prompt, which then has the keys, until another board is shown.
   function showMiroPrompt(boardId) {
-    if (card?.type !== 'unlock' || card.boardId !== boardId) return false;
-    const { view } = unlock;
+    if (!['unlock', 'signin'].includes(card?.type) || card.boardId !== boardId) return false;
+    const view = card.type === 'unlock' ? unlock.view : pool.shown;
     declined = boardId;
     setCard(null);
     if (view === pool.shown && !view.webContents.isDestroyed()) view.webContents.focus();
@@ -302,7 +409,7 @@ function createApp({
   // unlock card that way shows Miro's prompt.
   function closeCard(boardId) {
     if (card === null || (boardId !== undefined && card.boardId !== boardId)) return;
-    if (boardId !== undefined && card.type === 'unlock') return void showMiroPrompt(boardId);
+    if (boardId !== undefined && card.type !== 'edit') return void showMiroPrompt(boardId);
     setCard(null);
     notify();
   }
@@ -399,6 +506,7 @@ function createApp({
   // A hidden view records its own board, as a navigation does, but it never changes which board
   // is active, which board opens at the next start, or the folders.
   function pageChanged(view, url, title) {
+    if (signingIn?.view === view) resumeAfterSignIn().catch(() => console.error('Mirastella: could not resume after sign-in'));
     const parsed = parseBoardUrl(url);
     promptNavigated(view, parsed?.boardId ?? null);
     const key = parsed?.boardId ?? HOME_KEY;
@@ -461,6 +569,8 @@ function createApp({
       entry.checking = null;
       entry.prompted = null;
       unlocked.add(boardId);
+      guestBoards.delete(boardId);
+      if (card?.type === 'signin' && card.boardId === boardId) setCard(null);
       const decision = entry.flow.boardReady(boardId);
       const fromCard = entry.fromCard?.boardId === boardId ? entry.fromCard : null;
       entry.fromCard = null;
@@ -499,6 +609,7 @@ function createApp({
         watchUnlock();
         notify();
       }
+      checkSignIn(view, boardId).catch(() => console.error('Mirastella: could not check the sign-in'));
       return;
     }
     answerPrompt(view, entry, boardId, decision);
@@ -618,7 +729,8 @@ function createApp({
     if (!Object.hasOwn(state.boards, boardId)) return;
     const turn = ++request;
     pasted = null;
-    if (!unlocking(pool.shown, boardId)) closeCard(); // the shown board's unlock card stays, as typed
+    const stays = unlocking(pool.shown, boardId) || (card?.type === 'signin' && card.boardId === boardId);
+    if (!stays) closeCard(); // the shown board's unlock card stays, as typed
     if (pool.get(boardId)) return void showKey(boardId);
     const { link } = state.boards[boardId];
     const shared = link ? await vault.open(link) : null;
@@ -810,6 +922,8 @@ function createApp({
     },
     openCard,
     closeCard,
+    signIn,
+    skipSignIn,
     commit,
     notify,
     vault,

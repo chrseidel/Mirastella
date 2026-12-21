@@ -174,7 +174,24 @@ function createCard(host, { keeper, remember, fallback }) {
     };
   }
 
-  const types = { edit, unlock };
+  // A board that asks a guest for its password: signing in again may be all it takes.
+  function signin(shell, boardId) {
+    const submit = button('signin-submit', 'button primary');
+    const password = button('signin-password', 'link');
+    shell.body.append(submit, password);
+    shell.close.remove(); // the link is the way out
+    submit.addEventListener('click', () => keeper.signIn(boardId));
+    password.addEventListener('click', () => keeper.skipSignIn(boardId));
+
+    return (_pushed, { t, board }) => {
+      shell.title.textContent = t('signin.title');
+      shell.text.textContent = t('signin.hint', { title: boardTitle(t, board) });
+      submit.textContent = t('signin.submit');
+      password.textContent = t('signin.password');
+    };
+  }
+
+  const types = { edit, unlock, signin };
 
   // The frame every card has: a lock, a way out, a title, a line of text, then the type's own part.
   function build(pushed, key) {
@@ -243,7 +260,7 @@ function createCard(host, { keeper, remember, fallback }) {
     if (fresh) focus();
   }
 
-  const focus = () => current?.element.querySelector('input')?.focus();
+  const focus = () => current?.element.querySelector('input, #signin-submit')?.focus();
 
   // Esc and Close: main takes the card away and brings the view back.
   function close() {

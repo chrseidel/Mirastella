@@ -34,6 +34,8 @@ let partitions = 0;
 // `unlockTimeout` is how long the unlock card waits on Miro before it gives way to Miro's own prompt.
 async function startApp(userDataDir, {
   officialSettings, answer = false, encryption = true, locale = 'en-US', unlockTimeout,
+  // Whether Miro treats the user as a guest; a test changes it. `'broken'`: the check gets no answer.
+  account = { signedOut: false },
 } = {}) {
   const safeStorage = fakeSafeStorage();
   safeStorage.available = encryption;
@@ -56,6 +58,10 @@ async function startApp(userDataDir, {
     handleHttps: (request) => {
       const url = new URL(request.url);
       if (url.origin !== 'https://miro.com') return html(url.pathname === '/locked' ? LOCKED_PAGE : '<title>Elsewhere</title>');
+      // Miro sends a guest from its app to the signup page.
+      if (url.pathname === '/app/' && account.signedOut === 'broken') return Response.error();
+      if (url.pathname === '/app/' && account.signedOut) return Response.redirect(`${url.origin}/signup/`, 302);
+      if (url.pathname === '/signup/' || url.pathname === '/login/') return html('<title>Sign up | Miro</title>');
       if (url.searchParams.has('redirect')) return Response.redirect(`${url.origin}${url.pathname}`, 302);
       if (url.pathname === '/app/board/fail=/') return Response.error();
       if (url.pathname.startsWith('/app/board/locked')) return html(LOCKED_PAGE);

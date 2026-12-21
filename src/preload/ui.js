@@ -36,4 +36,6 @@ contextBridge.exposeInMainWorld('keeper', {
   answerOffer: call('answerOffer'),
   unlock: call('unlock'),
   showMiroPrompt: call('showMiroPrompt'),
+  signIn: call('signIn'),
+  skipSignIn: call('skipSignIn'),
 });

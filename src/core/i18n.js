@@ -61,6 +61,10 @@ const STRINGS = {
     'unlock.checking': 'Checking…',
     'unlock.wrong': 'Wrong password',
     'unlock.miro': 'Show Miro’s prompt',
+    'signin.title': 'You’re signed out of Miro',
+    'signin.hint': '“{title}” asks for a password because Miro treats you as a guest. Sign in to open it with your own rights.',
+    'signin.submit': 'Sign in',
+    'signin.password': 'Enter the password instead',
 
     'button.reveal': 'Reveal',
     'button.copy': 'Copy',
@@ -217,6 +221,10 @@ const STRINGS = {
     'unlock.checking': 'Wird geprüft …',
     'unlock.wrong': 'Passwort stimmt nicht',
     'unlock.miro': 'Miros Abfrage zeigen',
+    'signin.title': 'Von Miro abgemeldet',
+    'signin.hint': '„{title}“ fragt nach einem Passwort, weil Miro von einem Gast ausgeht. Nach dem Anmelden öffnet es sich mit den eigenen Rechten.',
+    'signin.submit': 'Anmelden',
+    'signin.password': 'Stattdessen Passwort eingeben',
 
     'button.reveal': 'Anzeigen',
     'button.copy': 'Kopieren',
